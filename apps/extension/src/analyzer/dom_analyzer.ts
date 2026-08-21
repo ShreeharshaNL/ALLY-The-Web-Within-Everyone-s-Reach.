@@ -1,8 +1,12 @@
 /**
- * ALLY DOM Analyzer
+ * ALLY Universal DOM Analyzer
  * Brand: ALLY — The Web, Within Everyone's Reach.
- * Parses accessible DOM structure, groups radio buttons by name,
- * extracts all options from select dropdowns, and identifies security barriers.
+ *
+ * Universal DOM parser supporting:
+ * 1. Standard HTML5 forms & e-Governance portals.
+ * 2. Google Forms (Material Design dynamic components, [role="listitem"], .M7eMe, custom radios/checkboxes).
+ * 3. Modern React/Vue/Angular dynamic single-page applications.
+ * 4. Anti-bypass security barrier detection (CAPTCHA, OTP).
  */
 
 import { AnalyzedElement, PageAnalysisResult, PageHeading, SecurityAlert, ElementType, SelectOption } from '@relay/shared-types';
@@ -11,7 +15,7 @@ let elementCounter = 0;
 
 export class DOMAnalyzer {
   /**
-   * Analyzes the active webpage
+   * Analyzes active webpage DOM structure
    */
   public static analyzePage(): PageAnalysisResult {
     elementCounter = 0;
@@ -22,14 +26,13 @@ export class DOMAnalyzer {
     const elements = this.extractInteractiveElements();
     const securityAlerts = this.detectSecurityAlerts(elements);
     const forms = this.extractForms(elements);
-    
+
     const interactiveElements = elements.filter(el => !['heading', 'paragraph', 'link', 'unknown'].includes(el.type));
     const requiredCount = interactiveElements.filter(el => el.required).length;
 
-    // Build summary
     const purpose = this.determinePurpose(pageTitle, headings, interactiveElements);
     const summary = `Found ${interactiveElements.length} form fields (${requiredCount} required) on "${pageTitle}".`;
-    const simplifiedSummary = `This is an accessible online form page where you can submit your details.`;
+    const simplifiedSummary = `This is an accessible online form where you can submit your details.`;
     const kannadaSummary = `ಈ ಪುಟದಲ್ಲಿ ${interactiveElements.length} ನಮೂನೆ ಕ್ಷೇತ್ರಗಳಿವೆ (${requiredCount} ಕಡ್ಡಾಯ).`;
 
     return {
@@ -55,12 +58,12 @@ export class DOMAnalyzer {
 
   private static extractHeadings(): PageHeading[] {
     const headings: PageHeading[] = [];
-    const elements = document.querySelectorAll('h1, h2, h3, h4, h5, h6');
-    
+    const elements = document.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]');
+
     elements.forEach((el) => {
       const text = (el.textContent || '').trim();
       if (text) {
-        const level = parseInt(el.tagName.substring(1), 10) || 1;
+        const level = el.tagName.startsWith('H') ? parseInt(el.tagName.substring(1), 10) || 2 : 2;
         headings.push({
           level,
           text,
@@ -75,7 +78,115 @@ export class DOMAnalyzer {
     const analyzed: AnalyzedElement[] = [];
     const processedRadioGroups = new Set<string>();
 
-    const selector = 'input, select, textarea, button, [role="button"], [role="checkbox"], [role="radio"]';
+    // 1. Google Forms Item Containers (e.g. docs.google.com/forms)
+    const isGoogleForm = window.location.hostname.includes('docs.google.com') && window.location.pathname.includes('/forms');
+    if (isGoogleForm) {
+      const gItems = document.querySelectorAll('[role="listitem"], .freebirdFormviewerViewNumberedItemContainer, .geS5n');
+      if (gItems.length > 0) {
+        gItems.forEach((container) => {
+          const itemEl = container as HTMLElement;
+          if (!this.isVisible(itemEl)) return;
+
+          // Question Title
+          const titleEl = itemEl.querySelector('.M7eMe, [role="heading"], .freebirdFormviewerViewItemsItemItemTitle');
+          const questionLabel = titleEl?.textContent?.trim() || 'Form Question';
+          const isReq = itemEl.textContent?.includes('*') || itemEl.querySelector('.vnumgf') !== null;
+
+          // Check if text input
+          const textInput = itemEl.querySelector<HTMLInputElement | HTMLTextAreaElement>('input[type="text"], input[type="email"], input[type="date"], textarea, .whsOnd');
+          if (textInput) {
+            elementCounter++;
+            const relayId = `relay-el-${elementCounter}`;
+            textInput.setAttribute('data-relay-id', relayId);
+            const rect = textInput.getBoundingClientRect();
+            analyzed.push({
+              id: relayId,
+              originalId: textInput.id || undefined,
+              name: textInput.getAttribute('name') || undefined,
+              type: textInput.tagName.toLowerCase() === 'textarea' ? 'textarea' : 'text',
+              tagName: textInput.tagName.toLowerCase(),
+              label: questionLabel,
+              value: textInput.value || undefined,
+              required: isReq,
+              disabled: false,
+              readOnly: false,
+              nearbyText: questionLabel,
+              boundingRect: {
+                top: rect.top + window.scrollY,
+                left: rect.left + window.scrollX,
+                width: rect.width,
+                height: rect.height
+              }
+            });
+            return;
+          }
+
+          // Check if Google Forms Radio Group
+          const radioGroup = itemEl.querySelectorAll('[role="radio"]');
+          if (radioGroup.length > 0) {
+            elementCounter++;
+            const relayId = `relay-el-${elementCounter}`;
+            itemEl.setAttribute('data-relay-id', relayId);
+
+            const options: SelectOption[] = Array.from(radioGroup).map((r, rIdx) => {
+              elementCounter++;
+              const rId = `relay-el-${elementCounter}`;
+              r.setAttribute('data-relay-id', rId);
+              const rLabel = r.getAttribute('aria-label') || r.getAttribute('data-value') || r.parentElement?.textContent?.trim() || `Option ${rIdx + 1}`;
+              return {
+                value: r.getAttribute('data-value') || rLabel,
+                text: rLabel,
+                selected: r.getAttribute('aria-checked') === 'true'
+              };
+            });
+
+            const rect = itemEl.getBoundingClientRect();
+            analyzed.push({
+              id: relayId,
+              originalId: itemEl.id || undefined,
+              name: questionLabel,
+              type: 'radio',
+              tagName: 'div',
+              label: questionLabel,
+              options,
+              required: isReq,
+              disabled: false,
+              readOnly: false,
+              boundingRect: {
+                top: rect.top + window.scrollY,
+                left: rect.left + window.scrollX,
+                width: rect.width,
+                height: rect.height
+              }
+            });
+            return;
+          }
+        });
+
+        // Add Submit Button if on Google Form
+        const gSubmitBtn = document.querySelector<HTMLElement>('[role="button"][jsname], .uArJbe');
+        if (gSubmitBtn && this.isVisible(gSubmitBtn)) {
+          elementCounter++;
+          const submitRelayId = `relay-el-${elementCounter}`;
+          gSubmitBtn.setAttribute('data-relay-id', submitRelayId);
+          analyzed.push({
+            id: submitRelayId,
+            type: 'submit',
+            tagName: 'div',
+            label: gSubmitBtn.textContent?.trim() || 'Submit',
+            required: false,
+            disabled: false,
+            readOnly: false,
+            boundingRect: { top: 0, left: 0, width: 100, height: 40 }
+          });
+        }
+
+        if (analyzed.length > 0) return analyzed;
+      }
+    }
+
+    // 2. Standard Web & e-District Portals
+    const selector = 'input, select, textarea, button, [role="button"], [role="checkbox"], [role="radio"], [role="combobox"]';
     const rawElements = document.querySelectorAll<HTMLElement>(selector);
 
     rawElements.forEach((el) => {
@@ -84,19 +195,16 @@ export class DOMAnalyzer {
       const type = this.determineElementType(el);
       const name = el.getAttribute('name') || '';
 
-      // GROUP RADIO BUTTONS BY NAME: Ask only ONCE per radio group!
+      // Group radio buttons by name
       if (type === 'radio' && name) {
         if (processedRadioGroups.has(name)) {
-          // Tag this radio button with relay-id but do not create a separate task step
           elementCounter++;
-          const relayId = `relay-el-${elementCounter}`;
-          el.setAttribute('data-relay-id', relayId);
+          el.setAttribute('data-relay-id', `relay-el-${elementCounter}`);
           return;
         }
 
         processedRadioGroups.add(name);
 
-        // Find all radio options in this group
         const groupRadios = Array.from(document.querySelectorAll<HTMLInputElement>(`input[type="radio"][name="${name}"], [role="radio"][name="${name}"]`));
         const options: SelectOption[] = groupRadios.map((r, rIdx) => {
           elementCounter++;
@@ -107,11 +215,10 @@ export class DOMAnalyzer {
           return {
             value: r.value || rLabel,
             text: rLabel,
-            selected: r.checked
+            selected: r.checked || r.getAttribute('aria-checked') === 'true'
           };
         });
 
-        // Compute group label from fieldset legend or nearby label
         const fieldset = el.closest('fieldset');
         const legend = fieldset ? fieldset.querySelector('legend')?.textContent?.trim() : '';
         const groupLabel = legend || name.replace(/[-_]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
@@ -155,7 +262,6 @@ export class DOMAnalyzer {
       const isDisabled = (el as any).disabled || el.getAttribute('aria-disabled') === 'true';
       const isReadOnly = (el as any).readOnly || el.getAttribute('aria-readonly') === 'true';
 
-      // EXTRACT ALL DROPDOWN OPTIONS
       let options: SelectOption[] | undefined;
       if (el.tagName.toLowerCase() === 'select') {
         const selectEl = el as HTMLSelectElement;
@@ -170,7 +276,7 @@ export class DOMAnalyzer {
 
       let value: string | boolean | undefined;
       if (type === 'checkbox') {
-        value = (el as HTMLInputElement).checked;
+        value = (el as HTMLInputElement).checked || el.getAttribute('aria-checked') === 'true';
       } else if ('value' in el) {
         value = (el as HTMLInputElement).value;
       }
@@ -335,6 +441,9 @@ export class DOMAnalyzer {
 
   private static determinePurpose(title: string, headings: PageHeading[], elements: AnalyzedElement[]): string {
     const corpus = `${title} ${headings.map(h => h.text).join(' ')}`.toLowerCase();
+    if (corpus.includes('google forms') || window.location.hostname.includes('docs.google.com')) {
+      return 'Online Survey / Application Form';
+    }
     if (corpus.includes('income') || corpus.includes('caste') || corpus.includes('revenue')) {
       return 'Income / Revenue Certificate Portal';
     }

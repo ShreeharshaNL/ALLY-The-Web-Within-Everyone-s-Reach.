@@ -2,38 +2,30 @@ import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useAccessibility } from '../context/AccessibilityContext';
-import { Volume2, Eye, Globe, User, LogOut, LayoutDashboard, Shield, Sparkles, Menu, X } from 'lucide-react';
+import { Globe, Eye, LogOut, Menu, X, Sparkles } from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
 
 export const Navbar: React.FC = () => {
   const { user, logout } = useAuth();
-  const { preferences, toggleHighContrast, toggleLanguage, speak } = useAccessibility();
+  const { preferences, toggleHighContrast, toggleLanguage } = useAccessibility();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
 
   const isKannada = preferences.preferredSpeechLang === 'kn-IN';
 
   const navLinks = [
-    { name: isKannada ? 'ಹೇಗೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ' : 'How It Works', path: '/#how-it-works' },
-    { name: isKannada ? 'ವೈಶಿಷ್ಟ್ಯಗಳು' : 'Features', path: '/#features' },
-    { name: isKannada ? 'ನಾಗರಿಕ ಪೋರ್ಟಲ್ ಡೆಮೊ' : 'Citizen Portal Demo', path: '/demo' },
-    { name: isKannada ? 'ಗೌಪ್ಯತೆ ಕೇಂದ್ರ' : 'Privacy Center', path: '/privacy' },
+    { name: isKannada ? 'ನಾಗರಿಕ ಪೋರ್ಟಲ್ ಡೆಮೊ' : 'Live Demo Portal', path: '/demo' },
+    { name: isKannada ? 'ಪ್ರವೇಶಸಾಧ್ಯತಾ ಕೇಂದ್ರ' : 'Accessibility Settings', path: '/accessibility' },
+    { name: isKannada ? 'ಗೌಪ್ಯತೆ ನಿಯಮಗಳು' : 'Privacy & Security', path: '/privacy' },
   ];
 
   return (
-    <header className="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-slate-200 transition-colors">
+    <header className="sticky top-0 z-50 bg-[#030712]/90 backdrop-blur-xl border-b border-slate-800/80 transition-colors font-sans">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 sm:h-20">
+        <div className="flex items-center justify-between h-18 sm:h-20">
           {/* Brand Logo */}
-          <Link to="/" className="flex items-center gap-3 group focus:outline-none focus:ring-2 focus:ring-emerald-500 rounded-xl p-1">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-700 to-teal-500 flex items-center justify-center text-white font-black text-xl shadow-md shadow-emerald-500/20 group-hover:scale-105 transition">
-              A
-            </div>
-            <div>
-              <span className="text-xl font-extrabold tracking-tight text-slate-900 block leading-tight">ALLY</span>
-              <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-widest hidden sm:block">
-                The Web, Within Reach
-              </span>
-            </div>
+          <Link to="/" className="group focus:outline-none focus:ring-2 focus:ring-emerald-500 rounded-2xl p-1">
+            <BrandLogo size={42} />
           </Link>
 
           {/* Desktop Navigation Links */}
@@ -42,8 +34,8 @@ export const Navbar: React.FC = () => {
               <Link
                 key={link.path}
                 to={link.path}
-                className={`text-sm font-medium transition hover:text-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 rounded-lg px-2 py-1 ${
-                  location.pathname === link.path ? 'text-emerald-700 font-semibold' : 'text-slate-600'
+                className={`text-xs font-bold transition hover:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 rounded-lg px-3 py-1.5 ${
+                  location.pathname === link.path ? 'text-emerald-400 bg-slate-900/80 border border-slate-800' : 'text-slate-400'
                 }`}
               >
                 {link.name}
@@ -56,11 +48,11 @@ export const Navbar: React.FC = () => {
             {/* Language Toggle */}
             <button
               onClick={toggleLanguage}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 transition shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-800 bg-slate-900/90 hover:bg-slate-800 text-xs font-bold text-slate-300 transition shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
               title="Toggle Language (English / Kannada)"
               aria-label="Switch between English and Kannada"
             >
-              <Globe className="w-3.5 h-3.5 text-emerald-600" />
+              <Globe className="w-3.5 h-3.5 text-emerald-400" />
               <span>{isKannada ? 'ಕನ್ನಡ' : 'English'}</span>
             </button>
 
@@ -69,8 +61,8 @@ export const Navbar: React.FC = () => {
               onClick={toggleHighContrast}
               className={`p-2 rounded-xl border transition shadow-sm focus:outline-none focus:ring-2 focus:ring-amber-500 ${
                 preferences.highContrast
-                  ? 'bg-amber-500 border-amber-600 text-black font-bold'
-                  : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                  ? 'bg-amber-400 border-amber-500 text-black font-bold'
+                  : 'bg-slate-900/90 border-slate-800 text-slate-400 hover:bg-slate-800'
               }`}
               title="Toggle High Contrast Mode"
               aria-label="Toggle High Contrast Mode"
@@ -83,18 +75,18 @@ export const Navbar: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Link
                   to="/dashboard"
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-medium text-slate-800 transition"
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs font-bold text-white transition hover:border-emerald-500/40"
                 >
                   <img
-                    src={user.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=Rahul'}
+                    src={user.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=User'}
                     alt="User"
-                    className="w-5 h-5 rounded-full"
+                    className="w-5 h-5 rounded-full bg-slate-800 object-cover"
                   />
-                  <span className="hidden sm:inline font-semibold">{user.full_name?.split(' ')[0] || 'Citizen'}</span>
+                  <span className="hidden sm:inline">{user.full_name?.split(' ')[0] || 'Citizen'}</span>
                 </Link>
                 <button
                   onClick={logout}
-                  className="p-2 rounded-xl text-slate-500 hover:text-red-600 hover:bg-red-50 transition"
+                  className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-rose-950/40 transition"
                   title="Sign Out"
                   aria-label="Sign Out"
                 >
@@ -104,7 +96,7 @@ export const Navbar: React.FC = () => {
             ) : (
               <Link
                 to="/login"
-                className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-semibold transition shadow-md shadow-emerald-700/20 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-black transition shadow-lg shadow-emerald-500/20 focus:outline-none focus:ring-2 focus:ring-emerald-400"
               >
                 {isKannada ? 'ಲಾಗಿನ್' : 'Sign In'}
               </Link>
@@ -113,7 +105,7 @@ export const Navbar: React.FC = () => {
             {/* Mobile menu toggle */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 md:hidden text-slate-600 hover:text-slate-900"
+              className="p-2 md:hidden text-slate-400 hover:text-white"
               aria-label="Toggle mobile menu"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -124,13 +116,13 @@ export const Navbar: React.FC = () => {
 
       {/* Mobile Menu Dropdown */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-slate-200 bg-white px-4 pt-2 pb-4 space-y-2">
+        <div className="md:hidden border-t border-slate-800 bg-[#030712] px-4 pt-2 pb-4 space-y-2">
           {navLinks.map((link) => (
             <Link
               key={link.path}
               to={link.path}
               onClick={() => setMobileMenuOpen(false)}
-              className="block px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-100"
+              className="block px-3 py-2 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-900"
             >
               {link.name}
             </Link>
@@ -139,7 +131,7 @@ export const Navbar: React.FC = () => {
             <Link
               to="/dashboard"
               onClick={() => setMobileMenuOpen(false)}
-              className="block px-3 py-2 rounded-lg text-sm font-medium text-emerald-700 hover:bg-emerald-50"
+              className="block px-3 py-2 rounded-lg text-xs font-bold text-emerald-400 hover:bg-emerald-950/40"
             >
               Dashboard
             </Link>

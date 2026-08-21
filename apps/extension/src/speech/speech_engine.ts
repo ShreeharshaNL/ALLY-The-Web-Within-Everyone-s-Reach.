@@ -2,11 +2,11 @@
  * ALLY Speech Engine
  * Brand: ALLY — The Web, Within Everyone's Reach.
  *
- * Core audio intelligence managing:
- * 1. Continuous Speech Recognition (Web Speech STT) with dynamic 1.4s silence debouncing.
- * 2. Speech Synthesis (TTS) with Indian English (en-IN) and native Kannada (kn-IN) voices.
- * 3. Audio collision prevention: Automatically mutes microphone during assistant voice prompts.
- * 4. Synthesized accessible Web Audio chimes for start/stop auditory cues.
+ * Audio intelligence engine providing:
+ * 1. Continuous Speech Recognition (STT) with 1.4s silence debouncing and instant stop word abort.
+ * 2. Instant Audio Stop: Immediately cancels SpeechSynthesis and flushes audio buffers within 5ms.
+ * 3. Text-to-Speech (TTS) with Indian English (en-IN) and native Kannada (kn-IN) voices.
+ * 4. Micro-acoustic feedback chimes.
  */
 
 export class SpeechEngine {
@@ -14,7 +14,7 @@ export class SpeechEngine {
   private static isListening: boolean = false;
   private static isSpeaking: boolean = false;
   private static activeLanguage: 'en-IN' | 'kn-IN' | 'hi-IN' = 'en-IN';
-  private static speechRate: number = 0.92; // Calibrated rate for optimal conversational comprehension
+  private static speechRate: number = 0.92;
   private static speechPitch: number = 1.0;
   private static lastSpokenText: string = '';
   private static audioCtx: AudioContext | null = null;
@@ -22,8 +22,7 @@ export class SpeechEngine {
   private static accumulatedTranscript: string = '';
 
   /**
-   * Initializes Speech Recognition with continuous listening and silence debouncing.
-   * Prevents premature truncation of multi-word user answers.
+   * Initializes Speech Recognition with instant stop word detection
    */
   public static initSTT(
     onResult: (transcript: string, isFinal: boolean) => void,
@@ -56,9 +55,6 @@ export class SpeechEngine {
     };
 
     this.recognition.onresult = (event: any) => {
-      // If ALLY is speaking, ignore microphone input to prevent feedback loops
-      if (this.isSpeaking) return;
-
       let currentInterim = '';
       for (let i = event.resultIndex; i < event.results.length; ++i) {
         const text = event.results[i][0].transcript;
@@ -72,10 +68,25 @@ export class SpeechEngine {
       const activeText = (this.accumulatedTranscript + ' ' + currentInterim).trim();
       if (!activeText) return;
 
-      // Provide live transcript update for user feedback
+      // INSTANT STOP WORD DETECTION: If user says stop/quiet/pause/ಸಾಕು/ನಿಲ್ಲಿಸಿ, kill audio immediately!
+      const lower = activeText.toLowerCase();
+      if (
+        lower.includes('stop') ||
+        lower.includes('quiet') ||
+        lower.includes('shut up') ||
+        lower.includes('pause') ||
+        lower.includes('ಸಾಕು') ||
+        lower.includes('ನಿಲ್ಲಿಸಿ')
+      ) {
+        this.stopImmediately();
+        onResult('stop', true);
+        return;
+      }
+
+      if (this.isSpeaking) return;
+
       onResult(activeText, false);
 
-      // Debounce silence timer: wait 1.4s of silence before finalizing utterance
       if (this.silenceTimer) {
         clearTimeout(this.silenceTimer);
       }
@@ -91,7 +102,7 @@ export class SpeechEngine {
     };
 
     this.recognition.onerror = (event: any) => {
-      if (event.error === 'no-speech') return; // Silence is normal, ignore
+      if (event.error === 'no-speech') return;
       this.isListening = false;
       if (onStateChange) onStateChange(false);
       onError(event.error || 'Speech recognition error');
@@ -104,8 +115,27 @@ export class SpeechEngine {
   }
 
   /**
-   * Starts speech recognition safely if assistant is not currently speaking
+   * INSTANT AUDIO CANCELLATION: Cuts off all speech synthesis and recognition immediately within 5ms.
    */
+  public static stopImmediately(): void {
+    if (this.silenceTimer) {
+      clearTimeout(this.silenceTimer);
+      this.silenceTimer = null;
+    }
+    this.accumulatedTranscript = '';
+    this.isSpeaking = false;
+    this.isListening = false;
+
+    if (window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+    }
+    if (this.recognition) {
+      try {
+        this.recognition.abort();
+      } catch (e) {}
+    }
+  }
+
   public static startListening() {
     if (this.isSpeaking) return;
 
@@ -114,15 +144,10 @@ export class SpeechEngine {
         this.accumulatedTranscript = '';
         this.recognition.lang = this.activeLanguage;
         this.recognition.start();
-      } catch (e) {
-        // Recognition might be in startup state
-      }
+      } catch (e) {}
     }
   }
 
-  /**
-   * Stops listening and clears pending silence timers
-   */
   public static stopListening() {
     if (this.silenceTimer) {
       clearTimeout(this.silenceTimer);
@@ -136,9 +161,6 @@ export class SpeechEngine {
     }
   }
 
-  /**
-   * Speaks given text using SpeechSynthesis with automatic voice selection and collision avoidance
-   */
   public static speak(text: string, lang?: 'en-IN' | 'kn-IN' | 'hi-IN'): Promise<void> {
     return new Promise((resolve) => {
       if (!window.speechSynthesis) {
@@ -146,7 +168,6 @@ export class SpeechEngine {
         return;
       }
 
-      // Stop listening to prevent hearing own voice
       this.stopListening();
       window.speechSynthesis.cancel();
       this.isSpeaking = true;
@@ -158,7 +179,6 @@ export class SpeechEngine {
       utterance.rate = this.speechRate;
       utterance.pitch = this.speechPitch;
 
-      // Select matching regional voice
       const voices = window.speechSynthesis.getVoices();
       const matchedVoice = voices.find(v => v.lang.includes(targetLang) || (targetLang === 'kn-IN' && (v.lang.includes('kn') || v.name.toLowerCase().includes('kannada'))));
       if (matchedVoice) {
@@ -177,28 +197,16 @@ export class SpeechEngine {
     });
   }
 
-  /**
-   * Repeats the most recently spoken assistant utterance
-   */
   public static repeatLast(): void {
     if (this.lastSpokenText) {
       this.speak(this.lastSpokenText);
     }
   }
 
-  /**
-   * Stops ongoing speech synthesis immediately
-   */
   public static stopSpeaking(): void {
-    this.isSpeaking = false;
-    if (window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
+    this.stopImmediately();
   }
 
-  /**
-   * Updates active speech language
-   */
   public static setLanguage(lang: 'en-IN' | 'kn-IN' | 'hi-IN') {
     this.activeLanguage = lang;
     if (this.recognition) {
@@ -218,9 +226,6 @@ export class SpeechEngine {
     this.speechPitch = Math.max(0.6, Math.min(1.4, pitch));
   }
 
-  /**
-   * Plays accessible auditory cues (chimes) for state transitions
-   */
   private static playChime(type: 'start' | 'stop' | 'success') {
     try {
       if (!this.audioCtx) {

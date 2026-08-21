@@ -20,6 +20,26 @@ function getAuthHeaders(): HeadersInit {
 
 export const api = {
   auth: {
+    getGoogleOAuthUrl: async (redirectUri?: string): Promise<{ url: string; redirect_uri: string }> => {
+      const query = redirectUri ? `?redirect_uri=${encodeURIComponent(redirectUri)}` : '';
+      const res = await fetch(`${API_BASE}/auth/google/url${query}`);
+      if (!res.ok) throw new Error('Failed to generate Google Sign-In URL');
+      return res.json();
+    },
+    exchangeGoogleCode: async (code: string, redirectUri?: string) => {
+      const res = await fetch(`${API_BASE}/auth/google/callback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, redirect_uri: redirectUri })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: 'Authentication failed' }));
+        throw new Error(err.detail || 'Authentication failed');
+      }
+      const data = await res.json();
+      localStorage.setItem('relay_token', data.access_token);
+      return data;
+    },
     googleLogin: async (credential?: string, email?: string, name?: string) => {
       const res = await fetch(`${API_BASE}/auth/google`, {
         method: 'POST',
@@ -27,17 +47,6 @@ export const api = {
         body: JSON.stringify({ credential, email, name })
       });
       if (!res.ok) throw new Error('Authentication failed');
-      const data = await res.json();
-      localStorage.setItem('relay_token', data.access_token);
-      return data;
-    },
-    mockLogin: async (email?: string, name?: string) => {
-      const res = await fetch(`${API_BASE}/auth/mock-login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, name })
-      });
-      if (!res.ok) throw new Error('Mock login failed');
       const data = await res.json();
       localStorage.setItem('relay_token', data.access_token);
       return data;

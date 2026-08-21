@@ -4,10 +4,14 @@ from datetime import datetime
 
 # --- Auth Schemas ---
 class GoogleAuthRequest(BaseModel):
-    credential: Optional[str] = None # Google ID token or dev mock token
+    credential: Optional[str] = None # Google ID token or credential
     email: Optional[str] = None
     name: Optional[str] = None
     avatar_url: Optional[str] = None
+
+class GoogleOAuthCodeRequest(BaseModel):
+    code: str
+    redirect_uri: Optional[str] = None
 
 class TokenResponse(BaseModel):
     access_token: str
