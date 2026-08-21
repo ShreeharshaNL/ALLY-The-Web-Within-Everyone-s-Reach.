@@ -91,69 +91,187 @@ export function isValidEmail(email: string): boolean {
 }
 
 /**
- * Parses spoken or written dates into HTML5 standard YYYY-MM-DD format
+ * Parses spoken or written dates into HTML5 standard YYYY-MM-DD format.
+ * Handles: ordinals, filler words, spoken-word years, Kannada transliterations,
+ * numeric formats, and ambiguous digit sequences.
  */
 export function normalizeDate(dateStr: string): string {
   if (!dateStr) return '';
+
+  // ── Pre-clean: strip ordinals and noise words ─────────────────────────────
   let cleaned = dateStr.toLowerCase().trim()
-    .replace(/(st|nd|rd|th)/g, '')
-    .replace(/,/g, ' ');
+    .replace(/,/g, ' ')
+    .replace(/\bof\b/g, ' ')       // "20th of march" → "20 march"
+    .replace(/\bthe\b/g, ' ')      // "march the 20th" → "march 20"
+    .replace(/\bin\b/g, ' ')       // "born in march 2000"
+    .replace(/\band\b/g, ' ')      // "two thousand and three" → "two thousand three"
+    .replace(/(st|nd|rd|th)\b/g, '') // strip ordinals: "20th" → "20"
+    .replace(/\s+/g, ' ')
+    .trim();
 
-  // If already YYYY-MM-DD
-  if (/^\d{4}-\d{2}-\d{2}$/.test(cleaned)) {
-    return cleaned;
+  // ── Strategy 0: Already YYYY-MM-DD ───────────────────────────────────────
+  if (/^\d{4}-\d{2}-\d{2}$/.test(cleaned)) return cleaned;
+
+  // ── Strategy 1: Spoken ordinal day words → digits ────────────────────────
+  const ordinalWords: Array<[RegExp, string]> = [
+    [/\bthirty[\s-]?first\b/g, '31'],  [/\bthirtieth\b/g, '30'],
+    [/\btwenty[\s-]?ninth\b/g, '29'],  [/\btwenty[\s-]?eighth\b/g, '28'],
+    [/\btwenty[\s-]?seventh\b/g, '27'],[/\btwenty[\s-]?sixth\b/g, '26'],
+    [/\btwenty[\s-]?fifth\b/g, '25'],  [/\btwenty[\s-]?fourth\b/g, '24'],
+    [/\btwenty[\s-]?third\b/g, '23'],  [/\btwenty[\s-]?second\b/g, '22'],
+    [/\btwenty[\s-]?first\b/g, '21'],  [/\btwentieth\b/g, '20'],
+    [/\bnineteenth\b/g, '19'],         [/\beighteenth\b/g, '18'],
+    [/\bseventeenth\b/g, '17'],        [/\bsixteenth\b/g, '16'],
+    [/\bfifteenth\b/g, '15'],          [/\bfourteenth\b/g, '14'],
+    [/\bthirteenth\b/g, '13'],         [/\btwelfth\b/g, '12'],
+    [/\beleventh\b/g, '11'],           [/\btenth\b/g, '10'],
+    [/\bninth\b/g, '9'],               [/\beighth\b/g, '8'],
+    [/\bseventh\b/g, '7'],             [/\bsixth\b/g, '6'],
+    [/\bfifth\b/g, '5'],               [/\bfourth\b/g, '4'],
+    [/\bthird\b/g, '3'],               [/\bsecond\b/g, '2'],
+    [/\bfirst\b/g, '1'],
+  ];
+  for (const [pattern, num] of ordinalWords) {
+    cleaned = cleaned.replace(pattern, num);
   }
 
-  // Handle DD/MM/YYYY or DD-MM-YYYY
-  const dmy = cleaned.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-  if (dmy) {
-    const day = dmy[1].padStart(2, '0');
-    const month = dmy[2].padStart(2, '0');
-    const year = dmy[3];
-    return `${year}-${month}-${day}`;
+  // ── Strategy 1.5: Pre-convert spoken day/month/year numbers to digits ──────
+  // This turns "twenty" -> "20", "twelve" -> "12" to make sure digit extraction works.
+  const numericWords: Array<[RegExp, string]> = [
+    [/\btwenties\b/g, '20s'],
+    [/\bthirty\b/g, '30'], [/\btwenty\b/g, '20'],
+    [/\bnineteen\b/g, '19'], [/\beighteen\b/g, '18'], [/\bseventeen\b/g, '17'],
+    [/\bsixteen\b/g, '16'], [/\bfifteenth\b/g, '15'], [/\bfourteen\b/g, '14'],
+    [/\bthirteen\b/g, '13'], [/\btwelve\b/g, '12'], [/\beleven\b/g, '11'],
+    [/\bten\b/g, '10'], [/\bnine\b/g, '9'], [/\beight\b/g, '8'],
+    [/\bseven\b/g, '7'], [/\bsix\b/g, '6'], [/\bfive\b/g, '5'],
+    [/\bfour\b/g, '4'], [/\bthree\b/g, '3'], [/\btwo\b/g, '2'],
+    [/\bone\b/g, '1']
+  ];
+  for (const [pattern, num] of numericWords) {
+    // Avoid replacing parts of words or years like "nineteen ninety"
+    // Apply word boundary checks
+    cleaned = cleaned.replace(pattern, num);
   }
 
-  // Month dictionary
-  const months: Record<string, string> = {
-    jan: '01', january: '01',
-    feb: '02', february: '02',
-    mar: '03', march: '03',
-    apr: '04', april: '04',
-    may: '05',
-    jun: '06', june: '06',
-    jul: '07', july: '07',
-    aug: '08', august: '08',
-    sep: '09', september: '09',
-    oct: '10', october: '10',
-    nov: '11', november: '11',
-    dec: '12', december: '12'
-  };
+  // ── Strategy 2: Spoken year words → 4-digit year ─────────────────────────
+  // "2000" or other spoken years conversion helper
+  cleaned = cleaned.replace(
+    /2\s+thousand\s+(?:and\s+)?(\d+)?\b/g,
+    (_m, rest) => {
+      if (!rest) return '2000';
+      return `20${rest.padStart(2, '0')}`;
+    }
+  );
+  cleaned = cleaned.replace(/\b2\s+thousand\b/g, '2000');
 
-  // Match e.g. "12 March 2000" or "March 12 2000" or "12 03 2000"
-  for (const [mName, mNum] of Object.entries(months)) {
-    if (cleaned.includes(mName)) {
-      const parts = cleaned.replace(mName, ' ').split(/\s+/).filter(Boolean);
-      if (parts.length >= 2) {
-        let day = parts[0];
-        let year = parts[1];
-        if (day.length === 4 && year.length <= 2) {
-          const tmp = day; day = year; year = tmp;
-        }
-        return `${year}-${mNum}-${day.padStart(2, '0')}`;
+  // "19 90" or "nineteen ninety" represented as digits
+  cleaned = cleaned.replace(
+    /\b19\s+(20|30|40|50|60|70|80|90)\s*(\d+)?\b/g,
+    (_m, decade, unit) => {
+      const u = unit ? unit : '0';
+      return `19${decade[0]}${u}`;
+    }
+  );
+
+  // ── Month dictionary ──────────────────────────────────────────────────────
+  const months: Array<[RegExp, string]> = [
+    [/\b(january|jan)\b/g,    '01'],
+    [/\b(february|feb)\b/g,   '02'],
+    [/\b(march|mar)\b/g,      '03'],
+    [/\b(april|apr)\b/g,      '04'],
+    [/\b(may)\b/g,            '05'],
+    [/\b(june|jun)\b/g,       '06'],
+    [/\b(july|jul)\b/g,       '07'],
+    [/\b(august|aug)\b/g,     '08'],
+    [/\b(september|sept?)\b/g,'09'],
+    [/\b(october|oct)\b/g,    '10'],
+    [/\b(november|nov)\b/g,   '11'],
+    [/\b(december|dec)\b/g,   '12'],
+    // Kannada spoken transliterations
+    [/\b(januvari)\b/g,       '01'],
+    [/\b(phebruvari|feb[a-z]*)\b/g, '02'],
+    [/\b(maarchi?|maarch)\b/g,'03'],
+    [/\b(epril)\b/g,          '04'],
+    [/\b(julai)\b/g,          '07'],
+    [/\b(agastu?)\b/g,        '08'],
+    [/\b(navaembar|novaembar)\b/g, '11'],
+    [/\b(disambar|disambara)\b/g, '12'],
+  ];
+
+  // ── Strategy 3: Numeric-only formats ─────────────────────────────────────
+  // DD/MM/YYYY or DD-MM-YYYY (Indian convention)
+  const numDMY = cleaned.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})$/);
+  if (numDMY) {
+    const [, a, b, yr] = numDMY;
+    // If a > 12 → a is day; else assume DD/MM (Indian)
+    const day = parseInt(a) > 12 ? a : a;
+    const mon = parseInt(a) > 12 ? b : b;
+    return `${yr}-${mon.padStart(2,'0')}-${day.padStart(2,'0')}`;
+  }
+  // YYYY/MM/DD
+  const numYMD = cleaned.match(/^(\d{4})[\/\-\.](\d{1,2})[\/\-\.](\d{1,2})$/);
+  if (numYMD) {
+    const [, yr, mon, day] = numYMD;
+    return `${yr}-${mon.padStart(2,'0')}-${day.padStart(2,'0')}`;
+  }
+
+  // ── Strategy 4: Named month present ──────────────────────────────────────
+  for (const [pattern, mNum] of months) {
+    if (!pattern.test(cleaned)) continue;
+    pattern.lastIndex = 0; // reset regex state
+
+    const withoutMonth = cleaned.replace(pattern, ' ').replace(/\s+/g, ' ').trim();
+    const digits = withoutMonth.match(/\d+/g) ?? [];
+
+    if (digits.length >= 2) {
+      const nums = digits.map(Number);
+      // year = the number > 1000 (or 4 digits), day = the remaining small number
+      const yearNum = nums.find(n => n > 999);
+      const dayNum  = nums.find(n => n !== yearNum && n >= 1 && n <= 31);
+
+      if (yearNum && dayNum) {
+        return `${yearNum}-${mNum}-${String(dayNum).padStart(2,'0')}`;
+      }
+      // Only year found (no day spoken)
+      if (yearNum && !dayNum) {
+        return `${yearNum}-${mNum}-01`;
+      }
+    } else if (digits.length === 1) {
+      const n = Number(digits[0]);
+      if (n > 999) return `${n}-${mNum}-01`; // just year
+      // just day — no year, can't build full date
+    }
+    // Month matched but couldn't extract numbers — fall through
+  }
+
+  // ── Strategy 5: JS Date parse (handles "March 20 2000" etc.) ─────────────
+  const jsDate = new Date(dateStr); // use original string, not cleaned
+  if (!isNaN(jsDate.getTime()) && jsDate.getFullYear() > 1900) {
+    const y = jsDate.getFullYear();
+    const m = String(jsDate.getMonth() + 1).padStart(2, '0');
+    const d = String(jsDate.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  // ── Strategy 6: Three standalone digit groups ─────────────────────────────
+  const allNums = cleaned.match(/\d+/g)?.map(Number) ?? [];
+  if (allNums.length === 3) {
+    const year  = allNums.find(n => n > 999);
+    const rest  = allNums.filter(n => n !== year);
+    if (year && rest.length === 2) {
+      // Indian convention: first of the pair is day, second is month
+      // But if rest[0] > 12 it must be the day
+      const [a, b] = rest;
+      const day   = a > 12 ? a : a;
+      const month = a > 12 ? b : b;
+      if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+        return `${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
       }
     }
   }
 
-  // Conversational JS Date parse
-  const parsed = new Date(cleaned);
-  if (!isNaN(parsed.getTime()) && parsed.getFullYear() > 1900) {
-    const y = parsed.getFullYear();
-    const m = String(parsed.getMonth() + 1).padStart(2, '0');
-    const d = String(parsed.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  }
-
-  return cleaned;
+  return cleaned; // best-effort: don't wipe what we have
 }
 
 /**
