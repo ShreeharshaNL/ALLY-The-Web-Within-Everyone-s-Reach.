@@ -23,15 +23,15 @@ export const Navbar: React.FC = () => {
     <header className="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-slate-200 transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 sm:h-20">
-          {/* Logo */}
+          {/* Brand Logo */}
           <Link to="/" className="flex items-center gap-3 group focus:outline-none focus:ring-2 focus:ring-emerald-500 rounded-xl p-1">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-700 to-teal-500 flex items-center justify-center text-white font-extrabold text-xl shadow-md shadow-emerald-500/20 group-hover:scale-105 transition">
-              R
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-700 to-teal-500 flex items-center justify-center text-white font-black text-xl shadow-md shadow-emerald-500/20 group-hover:scale-105 transition">
+              A
             </div>
             <div>
-              <span className="text-xl font-bold tracking-tight text-slate-900 block leading-tight">RELAY</span>
-              <span className="text-[11px] font-medium text-emerald-700 uppercase tracking-widest hidden sm:block">
-                Accessibility AI
+              <span className="text-xl font-extrabold tracking-tight text-slate-900 block leading-tight">ALLY</span>
+              <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-widest hidden sm:block">
+                The Web, Within Reach
               </span>
             </div>
           </Link>
@@ -90,7 +90,7 @@ export const Navbar: React.FC = () => {
                     alt="User"
                     className="w-5 h-5 rounded-full"
                   />
-                  <span className="hidden sm:inline font-semibold">{user.full_name?.split(' ')[0] || 'User'}</span>
+                  <span className="hidden sm:inline font-semibold">{user.full_name?.split(' ')[0] || 'Citizen'}</span>
                 </Link>
                 <button
                   onClick={logout}

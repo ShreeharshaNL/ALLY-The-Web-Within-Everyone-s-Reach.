@@ -6,19 +6,19 @@ import { FormAutomator } from '@relay/extension/src/automation/form_automator';
 import { SpeechEngine } from '@relay/extension/src/speech/speech_engine';
 import { AccessibilityCompanion } from '@relay/extension/src/accessibility/companion';
 import { api } from '../../services/api';
-import { I18N, normalizeDate, normalizeIndianPhone, parseSpokenNumber, matchNavigationCommand } from '@relay/shared-utils';
+import { I18N, normalizeDate, normalizeIndianPhone, parseSpokenNumber, matchNavigationCommand, validateFieldInput } from '@relay/shared-utils';
 import { Mic, MicOff, Volume2, Sparkles, Check, ArrowRight, Shield, Globe, Eye, X, AlertTriangle, RotateCcw } from 'lucide-react';
 import { PageAnalysisResult, TaskPlan, TaskStep } from '@relay/shared-types';
 
 export const DemoRelayAssistant: React.FC = () => {
   const { profile } = useAuth();
-  const { preferences, toggleHighContrast, toggleLanguage, speak, isSpeaking } = useAccessibility();
+  const { preferences, toggleHighContrast, toggleLanguage, speak } = useAccessibility();
   const isKannada = preferences.preferredSpeechLang === 'kn-IN';
   const language = isKannada ? 'kn-IN' : 'en-IN';
 
   const [isOpen, setIsOpen] = useState(true);
   const [isListening, setIsListening] = useState(false);
-  const [statusMessage, setStatusMessage] = useState('Relay Assistant ready. Press Alt+R or click mic.');
+  const [statusMessage, setStatusMessage] = useState('ALLY Assistant ready. Press Alt+R or click mic.');
   const [userTranscript, setUserTranscript] = useState('');
   const [analysis, setAnalysis] = useState<PageAnalysisResult | null>(null);
   const [taskPlan, setTaskPlan] = useState<TaskPlan | null>(null);
@@ -65,8 +65,8 @@ export const DemoRelayAssistant: React.FC = () => {
     setAnalysis(result);
 
     const greet = isKannada
-      ? `ನಮಸ್ಕಾರ! ನಾನು ರಿಲೇ. ಈ ಪುಟದಲ್ಲಿ ${result.interactiveCount} ನಮೂನೆ ಕ್ಷೇತ್ರಗಳನ್ನು ಕಂಡುಕೊಂಡಿದ್ದೇನೆ. ನಾನು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?`
-      : `Hello! I'm Relay. I found ${result.interactiveCount} form fields on this page. What would you like to do?`;
+      ? `ನಮಸ್ಕಾರ! ನಾನು ಅಲೈ (ALLY). ಈ ಪುಟದಲ್ಲಿ ${result.interactiveCount} ನಮೂನೆ ಕ್ಷೇತ್ರಗಳನ್ನು ಕಂಡುಕೊಂಡಿದ್ದೇನೆ. ನಾನು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?`
+      : `Hello! I'm ALLY. I found ${result.interactiveCount} form fields on this page. What would you like to do?`;
     
     setStatusMessage(result.summary);
     await SpeechEngine.speak(greet, language);
@@ -85,31 +85,42 @@ export const DemoRelayAssistant: React.FC = () => {
     if (!cleanUtterance) return;
     setStatusMessage(`Heard: "${cleanUtterance}"`);
 
-    // 1. Check if the user is giving a NAVIGATION or CORRECTION command (e.g. "Go back to date of birth")
+    // 1. Check for NAVIGATION / CORRECTION / WRONG INPUT commands (e.g. "Wrong input", "Go back to date of birth")
     if (taskPlan && taskPlan.steps.length > 0) {
-      const nav = matchNavigationCommand(cleanUtterance, taskPlan.steps);
+      const nav = matchNavigationCommand(cleanUtterance, taskPlan.steps, currentStepIndex);
       if (nav.isNavigation) {
-        let targetIdx = nav.targetStepIndex ?? -1;
-        if (targetIdx === -1) {
-          targetIdx = Math.max(0, currentStepIndex - 1);
-        }
+        let targetIdx = nav.targetStepIndex ?? currentStepIndex;
 
+        // If retrying current or jumping back
         const targetStep = taskPlan.steps[targetIdx];
         if (targetStep) {
           setCurrentStepIndex(targetIdx);
           setShowConfirmModal(false);
 
-          const ackMsg = isKannada
-            ? `${targetStep.elementLabel} ಗೆ ಹಿಂತಿರುಗಲಾಗುತ್ತಿದೆ. ${targetStep.kannadaPrompt || ''}`
-            : `Going back to ${targetStep.elementLabel}. ${targetStep.questionPrompt || ''}`;
-          
-          setStatusMessage(ackMsg);
+          // Clear value in DOM element if retrying
           if (targetStep.elementId) {
             const el = document.querySelector<HTMLElement>(`[data-relay-id="${targetStep.elementId}"]`);
-            if (el) FormAutomator.highlightElement(el);
+            if (el) {
+              if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+                el.value = '';
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+              }
+              FormAutomator.highlightElement(el);
+              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
           }
 
-          await SpeechEngine.speak(ackMsg, language);
+          const promptText = isKannada
+            ? targetStep.kannadaPrompt || `ದಯವಿಟ್ಟು ನಿಮ್ಮ ${targetStep.elementLabel} ತಿಳಿಸಿ.`
+            : targetStep.questionPrompt || `Please provide your ${targetStep.elementLabel}.`;
+
+          const feedback = isKannada
+            ? `${nav.messageKn || `${targetStep.elementLabel} ಗೆ ಹಿಂತಿರುಗಲಾಗುತ್ತಿದೆ.`} ${promptText}`
+            : `${nav.message || `Going back to ${targetStep.elementLabel}.`} ${promptText}`;
+
+          setStatusMessage(feedback);
+          await SpeechEngine.speak(feedback, language);
           setTimeout(() => SpeechEngine.startListening(), 400);
           return;
         }
@@ -139,7 +150,7 @@ export const DemoRelayAssistant: React.FC = () => {
       }
     }
 
-    // 4. Otherwise, analyze general natural language intent
+    // 4. General Intent Understanding
     try {
       const data = await api.ai.understandIntent(cleanUtterance, language, {
         title: document.title,
@@ -191,7 +202,6 @@ export const DemoRelayAssistant: React.FC = () => {
       setStatusMessage(announce);
       await SpeechEngine.speak(announce, language);
 
-      // Start step 0
       executeTaskStep(planData.taskPlan, 0);
     } catch (e) {
       console.error('Plan creation failed', e);
@@ -234,7 +244,10 @@ export const DemoRelayAssistant: React.FC = () => {
 
     if (step.elementId) {
       const el = document.querySelector<HTMLElement>(`[data-relay-id="${step.elementId}"]`);
-      if (el) FormAutomator.highlightElement(el);
+      if (el) {
+        FormAutomator.highlightElement(el);
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
     }
 
     await SpeechEngine.speak(prompt, language);
@@ -244,25 +257,31 @@ export const DemoRelayAssistant: React.FC = () => {
   const processFieldAnswer = async (utterance: string, step: TaskStep) => {
     if (!taskPlan) return;
 
-    // Conversational formatting
-    let formattedValue: any = utterance;
-    const labelLower = (step.elementLabel || '').toLowerCase();
+    // Field validation check
+    const validation = validateFieldInput(utterance, step);
+    if (!validation.valid) {
+      const errPrompt = isKannada
+        ? validation.errorMsgKn || 'ನೀವು ನೀಡಿದ ಮಾಹಿತಿ ಸರಿಯಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೊಮ್ಮೆ ಹೇಳಿ.'
+        : validation.errorMsg || 'The input was not recognized. Please say your answer again.';
+      
+      setStatusMessage(`⚠️ ${errPrompt}`);
+      if (step.elementId) {
+        const el = document.querySelector<HTMLElement>(`[data-relay-id="${step.elementId}"]`);
+        if (el) FormAutomator.highlightElement(el);
+      }
 
-    if (step.action === 'fill_text' && (labelLower.includes('birth') || labelLower.includes('dob') || labelLower.includes('date'))) {
-      formattedValue = normalizeDate(utterance);
-    } else if (labelLower.includes('mobile') || labelLower.includes('phone') || labelLower.includes('contact')) {
-      formattedValue = normalizeIndianPhone(utterance);
-    } else if (labelLower.includes('income') || labelLower.includes('salary') || labelLower.includes('pin')) {
-      formattedValue = parseSpokenNumber(utterance);
+      await SpeechEngine.speak(errPrompt, language);
+      setTimeout(() => SpeechEngine.startListening(), 400);
+      return;
     }
 
-    step.value = formattedValue;
+    step.value = validation.formattedValue;
     step.status = 'completed';
     await FormAutomator.executeStep(step);
 
     const confirmation = isKannada
       ? `${step.elementLabel} ದಾಖಲಿಸಲಾಗಿದೆ.`
-      : `${step.elementLabel} set to "${formattedValue}".`;
+      : `${step.elementLabel} set to "${validation.formattedValue}".`;
     
     setStatusMessage(confirmation);
     await SpeechEngine.speak(confirmation, language);
@@ -315,10 +334,10 @@ export const DemoRelayAssistant: React.FC = () => {
           if (!isOpen) runAnalysisAndGreet();
         }}
         className="fixed bottom-6 right-6 z-50 bg-gradient-to-tr from-emerald-700 to-teal-600 text-white rounded-full px-5 py-3 shadow-2xl flex items-center gap-3 font-bold text-sm border-2 border-white/30 hover:scale-105 transition"
-        aria-label="Toggle Relay Accessibility Assistant"
+        aria-label="Toggle ALLY Accessibility Assistant"
       >
         <span className="text-xl">🎙️</span>
-        <span>{isKannada ? 'ರಿಲೇ ಸಹಾಯಕ' : 'Relay Assistant'}</span>
+        <span>{isKannada ? 'ಅಲೈ ಸಹಾಯಕ' : 'ALLY Assistant'}</span>
         <kbd className="bg-white/20 px-2 py-0.5 rounded text-[11px] font-mono">Alt+R</kbd>
       </button>
 
@@ -326,19 +345,19 @@ export const DemoRelayAssistant: React.FC = () => {
       {isOpen && (
         <aside
           role="region"
-          aria-label="Relay Floating Voice Assistant"
+          aria-label="ALLY Floating Voice Assistant"
           className="fixed bottom-24 right-6 w-96 max-h-[82vh] overflow-y-auto z-50 bg-white rounded-3xl p-6 border border-slate-200 shadow-2xl space-y-4 font-sans text-slate-800"
         >
           {/* Header */}
           <div className="flex items-center justify-between border-b pb-3">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-emerald-600 flex items-center justify-center text-white font-bold text-sm">
-                R
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-700 to-teal-600 flex items-center justify-center text-white font-black text-sm shadow-sm">
+                A
               </div>
               <div>
-                <strong className="text-base font-bold text-slate-900 block leading-tight">RELAY</strong>
-                <span className="text-[10px] text-emerald-700 font-semibold uppercase tracking-wider">
-                  Adaptive Voice Assistant
+                <strong className="text-base font-extrabold text-slate-900 block leading-tight tracking-tight">ALLY</strong>
+                <span className="text-[10px] text-emerald-700 font-bold uppercase tracking-wider">
+                  The Web, Within Reach
                 </span>
               </div>
             </div>
@@ -418,13 +437,13 @@ export const DemoRelayAssistant: React.FC = () => {
             </button>
           </div>
 
-          {/* Voice Command Tips */}
+          {/* Voice Correction Tips */}
           <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-[11px] text-slate-500 space-y-1">
-            <span className="font-bold text-slate-700 block">🗣️ Voice commands you can say anytime:</span>
+            <span className="font-bold text-slate-700 block">🗣️ Say anytime to fix or change:</span>
             <ul className="list-disc list-inside space-y-0.5 text-slate-600">
+              <li>"Wrong input" / "Clear and try again"</li>
               <li>"Go back to Date of Birth" / "Change Name"</li>
-              <li>"Go back to mobile number"</li>
-              <li>"Switch to Kannada" / "ಇಂಗ್ಲಿಷ್‌ಗೆ ಬದಲಿಸಿ"</li>
+              <li>"Go to mobile number" / "Previous field"</li>
             </ul>
           </div>
 
@@ -446,7 +465,7 @@ export const DemoRelayAssistant: React.FC = () => {
               <p className="text-[11px] text-rose-700 leading-relaxed">
                 {isKannada
                   ? 'ಎಲ್ಲಾ ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ಒಪ್ಪಿಗೆಯ ನಂತರವೇ ಫಾರ್ಮ್ ಸಲ್ಲಿಸಲಾಗುತ್ತದೆ.'
-                  : 'Relay never silently submits forms. Would you like to proceed with submission?'}
+                  : 'ALLY never silently submits forms. Would you like to proceed with submission?'}
               </p>
               <div className="flex gap-2 pt-1">
                 <button

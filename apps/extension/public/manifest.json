@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Relay — AI Accessibility Assistant",
+  "name": "ALLY — The Web, Within Everyone's Reach",
   "version": "1.0.0",
   "description": "Voice-first accessibility companion and intelligent navigator for Indian digital services.",
   "permissions": [
@@ -14,7 +14,7 @@
   ],
   "action": {
     "default_popup": "src/popup/popup.html",
-    "default_title": "Relay Accessibility Assistant (Alt+R)"
+    "default_title": "ALLY Accessibility Assistant (Alt+R)"
   },
   "options_page": "src/options/options.html",
   "background": {
@@ -34,7 +34,7 @@
         "default": "Alt+R",
         "mac": "Alt+R"
       },
-      "description": "Activate Relay Voice Accessibility Assistant"
+      "description": "Activate ALLY Voice Accessibility Assistant"
     },
     "toggle-voice": {
       "suggested_key": {

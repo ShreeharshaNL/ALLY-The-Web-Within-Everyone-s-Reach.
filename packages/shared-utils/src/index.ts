@@ -1,6 +1,7 @@
 /**
- * Relay Shared Utilities
- * Input validation, conversational voice parsing, PII masking, language dictionaries
+ * ALLY Shared Utilities
+ * Brand: ALLY — The Web, Within Everyone's Reach.
+ * Robust speech parsing, multi-turn error correction, field validation, and Kannada/English localization.
  */
 
 import { UserProfile, AnalyzedElement, TaskStep } from '@relay/shared-types';
@@ -95,7 +96,7 @@ export function isValidEmail(email: string): boolean {
 export function normalizeDate(dateStr: string): string {
   if (!dateStr) return '';
   let cleaned = dateStr.toLowerCase().trim()
-    .replace(/(st|nd|rd|th)/g, '') // remove 12th -> 12
+    .replace(/(st|nd|rd|th)/g, '')
     .replace(/,/g, ' ');
 
   // If already YYYY-MM-DD
@@ -136,7 +137,6 @@ export function normalizeDate(dateStr: string): string {
         let day = parts[0];
         let year = parts[1];
         if (day.length === 4 && year.length <= 2) {
-          // year came first
           const tmp = day; day = year; year = tmp;
         }
         return `${year}-${mNum}-${day.padStart(2, '0')}`;
@@ -157,27 +157,149 @@ export function normalizeDate(dateStr: string): string {
 }
 
 /**
- * Checks if user utterance is a navigation / correction command (e.g. "Go back to date of birth")
+ * Validates conversational input for a specific task step
  */
-export function matchNavigationCommand(utterance: string, steps: TaskStep[]): { isNavigation: boolean; targetStepIndex?: number; message?: string; messageKn?: string } {
+export function validateFieldInput(value: string, step: TaskStep): { valid: boolean; formattedValue: any; errorMsg?: string; errorMsgKn?: string } {
+  const labelLower = (step.elementLabel || '').toLowerCase();
+  const raw = value.trim();
+
+  // 1. Phone number validation
+  if (labelLower.includes('phone') || labelLower.includes('mobile') || labelLower.includes('contact')) {
+    const normalized = normalizeIndianPhone(raw);
+    if (!isValidIndianPhone(normalized)) {
+      return {
+        valid: false,
+        formattedValue: normalized,
+        errorMsg: 'The phone number appears invalid. Please say your 10-digit mobile number.',
+        errorMsgKn: 'ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಸರಿಯಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ನಿಮ್ಮ 10 ಅಂಕಿಗಳ ಮೊಬೈಲ್ ಸಂಖ್ಯೆಯನ್ನು ತಿಳಿಸಿ.'
+      };
+    }
+    return { valid: true, formattedValue: normalized };
+  }
+
+  // 2. Date of birth validation
+  if (labelLower.includes('birth') || labelLower.includes('dob') || (step.action === 'fill_text' && labelLower.includes('date'))) {
+    const dateFormatted = normalizeDate(raw);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateFormatted)) {
+      return {
+        valid: false,
+        formattedValue: raw,
+        errorMsg: 'Could not format date. Please say day, month, and year (for example: 12th March 2000).',
+        errorMsgKn: 'ದಿನಾಂಕ ಸರಿಯಾಗಿ ಅರ್ಥವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ದಿನ, ತಿಂಗಳು ಮತ್ತು ವರ್ಷವನ್ನು ಸ್ಪಷ್ಟವಾಗಿ ಹೇಳಿ.'
+      };
+    }
+    return { valid: true, formattedValue: dateFormatted };
+  }
+
+  // 3. PIN code validation
+  if (labelLower.includes('pin') || labelLower.includes('postal')) {
+    const pin = parseSpokenNumber(raw).replace(/\D/g, '');
+    if (!isValidIndianPinCode(pin)) {
+      return {
+        valid: false,
+        formattedValue: pin,
+        errorMsg: 'PIN code must be a 6-digit number. Please say your 6-digit PIN code.',
+        errorMsgKn: 'ಪಿನ್ ಕೋಡ್ 6 ಅಂಕಿಗಳಾಗಿರಬೇಕು. ದಯವಿಟ್ಟು 6 ಅಂಕಿಗಳ ಪಿನ್ ಕೋಡ್ ತಿಳಿಸಿ.'
+      };
+    }
+    return { valid: true, formattedValue: pin };
+  }
+
+  // 4. Annual Income / Currency validation
+  if (labelLower.includes('income') || labelLower.includes('salary')) {
+    const inc = parseSpokenNumber(raw).replace(/\D/g, '');
+    if (!inc || parseInt(inc, 10) <= 0) {
+      return {
+        valid: false,
+        formattedValue: inc,
+        errorMsg: 'Please state your annual family income in rupees (for example: 120000 or 1 lakh).',
+        errorMsgKn: 'ದಯವಿಟ್ಟು ನಿಮ್ಮ ವಾರ್ಷಿಕ ಕುಟುಂಬ ಆದಾಯವನ್ನು ರೂಪಾಯಿಗಳಲ್ಲಿ ತಿಳಿಸಿ.'
+      };
+    }
+    return { valid: true, formattedValue: inc };
+  }
+
+  // 5. General text validation
+  return { valid: true, formattedValue: raw };
+}
+
+/**
+ * Intelligent Navigation, Mistake Detection, and "Go Back" Intent Matcher
+ */
+export function matchNavigationCommand(
+  utterance: string,
+  steps: TaskStep[],
+  currentIndex: number = 0
+): {
+  isNavigation: boolean;
+  targetStepIndex?: number;
+  isRetryCurrent?: boolean;
+  message?: string;
+  messageKn?: string;
+} {
   const lower = utterance.toLowerCase().trim();
 
-  // Navigation keywords
-  const isBack = lower.includes('go back') || lower.includes('previous') || lower.includes('change') || lower.includes('edit') || lower.includes('re-enter') || lower.includes('hinde hogu') || lower.includes('ಹಿಂತಿರುಗಿ') || lower.includes('ಬದಲಿಸಿ');
-  const isJump = lower.includes('go to') || lower.includes('jump to') || lower.includes('take me to');
+  // Check for error / mistake keywords on current field
+  const isMistakeOnCurrent =
+    lower === 'wrong' ||
+    lower === 'wrong input' ||
+    lower === 'that is wrong' ||
+    lower === 'mistake' ||
+    lower === 'incorrect' ||
+    lower === 'redo' ||
+    lower === 'clear' ||
+    lower === 'try again' ||
+    lower === 'ತಪ್ಪು' ||
+    lower === 'ತಪ್ಪಾಗಿದೆ' ||
+    lower.includes('wrong input') ||
+    lower.includes('that is incorrect') ||
+    lower.includes('clear and retry');
+
+  if (isMistakeOnCurrent) {
+    const currentStep = steps[currentIndex];
+    const label = currentStep?.elementLabel || 'current field';
+    return {
+      isNavigation: true,
+      isRetryCurrent: true,
+      targetStepIndex: currentIndex,
+      message: `Cleared ${label}. Please provide your ${label} again.`,
+      messageKn: `${label} ಅನ್ನು ತೆರವುಗೊಳಿಸಲಾಗಿದೆ. ದಯವಿಟ್ಟು ಮತ್ತೆ ತಿಳಿಸಿ.`
+    };
+  }
+
+  // Check for navigation keywords
+  const isBack =
+    lower.includes('go back') ||
+    lower.includes('previous') ||
+    lower.includes('change') ||
+    lower.includes('edit') ||
+    lower.includes('correct') ||
+    lower.includes('undo') ||
+    lower.includes('re-enter') ||
+    lower.includes('hinde') ||
+    lower.includes('hinde hogu') ||
+    lower.includes('ಹಿಂತಿರುಗಿ') ||
+    lower.includes('ಹಿಂದೆ') ||
+    lower.includes('ಬದಲಿಸಿ');
+
+  const isJump =
+    lower.includes('go to') ||
+    lower.includes('jump to') ||
+    lower.includes('take me to') ||
+    lower.includes('switch to');
 
   if (!isBack && !isJump) {
     return { isNavigation: false };
   }
 
-  // Check which step field is referenced
+  // 1. Check if a specific step field is referenced by name
   for (let i = 0; i < steps.length; i++) {
     const s = steps[i];
     const label = (s.elementLabel || '').toLowerCase();
 
     if (
-      (lower.includes('name') && label.includes('name')) ||
-      ((lower.includes('birth') || lower.includes('dob') || lower.includes('date')) && (label.includes('birth') || label.includes('dob') || s.action === 'fill_text' && label.includes('date'))) ||
+      (lower.includes('name') && label.includes('name') && !lower.includes('father') && !lower.includes('mother')) ||
+      ((lower.includes('birth') || lower.includes('dob') || lower.includes('date')) && (label.includes('birth') || label.includes('dob') || (s.action === 'fill_text' && label.includes('date')))) ||
       ((lower.includes('phone') || lower.includes('mobile') || lower.includes('contact')) && (label.includes('phone') || label.includes('mobile'))) ||
       ((lower.includes('district') || lower.includes('jilla')) && label.includes('district')) ||
       (lower.includes('state') && label.includes('state')) ||
@@ -195,13 +317,16 @@ export function matchNavigationCommand(utterance: string, steps: TaskStep[]): { 
     }
   }
 
-  // Previous step fallback
-  if (lower.includes('previous') || lower.includes('go back') || lower.includes('hinde')) {
+  // 2. Generic "Go back" or "Previous" -> Jump 1 step back
+  if (lower.includes('previous') || lower.includes('go back') || lower.includes('undo') || lower.includes('hinde') || lower.includes('ಹಿಂದೆ')) {
+    const prevIdx = Math.max(0, currentIndex - 1);
+    const prevStep = steps[prevIdx];
+    const label = prevStep?.elementLabel || 'previous field';
     return {
       isNavigation: true,
-      targetStepIndex: -1, // caller interprets as previous step
-      message: 'Going back to previous field.',
-      messageKn: 'ಹಿಂದಿನ ಕ್ಷೇತ್ರಕ್ಕೆ ಹಿಂತಿರುಗಲಾಗುತ್ತಿದೆ.'
+      targetStepIndex: prevIdx,
+      message: `Going back to ${label}.`,
+      messageKn: `${label} ಗೆ ಹಿಂತಿರುಗಲಾಗುತ್ತಿದೆ.`
     };
   }
 
@@ -279,11 +404,13 @@ export function matchProfileField(element: AnalyzedElement, profile?: UserProfil
 }
 
 /**
- * Kannada & English Language Dictionary
+ * ALLY Localization Dictionary
  */
 export const I18N = {
   'en-IN': {
-    welcome: 'Relay is active and ready to assist you.',
+    appName: 'ALLY',
+    tagline: "The Web, Within Everyone's Reach.",
+    welcome: 'ALLY is active and ready to assist you.',
     analyzing: 'Analyzing webpage structure...',
     analysis_complete: 'Webpage analysis complete.',
     found_fields: (count: number) => `I found ${count} interactive form fields.`,
@@ -296,7 +423,7 @@ export const I18N = {
     submission_cancelled: 'Form submission cancelled upon your request.',
     submitting: 'Submitting form on your behalf...',
     success: 'Form submitted successfully.',
-    captcha_detected: 'Security verification or CAPTCHA detected. Relay cannot bypass this. Please complete the verification manually.',
+    captcha_detected: 'Security verification or CAPTCHA detected. ALLY cannot bypass this. Please complete the verification manually.',
     otp_detected: 'OTP verification required. Please enter the OTP sent to your device.',
     error_invalid_phone: 'The phone number appears invalid. Please provide a 10-digit Indian mobile number.',
     error_invalid_pincode: 'Please provide a valid 6-digit PIN code.',
@@ -305,12 +432,14 @@ export const I18N = {
     reading_page: 'Reading page content.',
     reading_headings: 'Reading page headings.',
     simplify_header: 'Simplified Explanation',
-    voice_listening: 'Listening... please speak clearly.',
+    voice_listening: 'Listening... speak clearly.',
     voice_stopped: 'Voice recognition paused.',
-    help_prompt: 'You can say: Fill this form, Go back to Date of Birth, Read page, Explain this, or Switch to Kannada.'
+    help_prompt: 'You can say: Fill this form, Go back to Date of Birth, Wrong input, Read page, Explain this, or Switch to Kannada.'
   },
   'kn-IN': {
-    welcome: 'ರಿಲೇ ಸಕ್ರಿಯವಾಗಿದೆ ಮತ್ತು ನಿಮಗೆ ಸಹಾಯ ಮಾಡಲು ಸಿದ್ಧವಾಗಿದೆ.',
+    appName: 'ಅಲೈ (ALLY)',
+    tagline: 'ಎಲ್ಲರ ಕೈಗೆಟುಕುವ ಅಂತರ್ಜಾಲ.',
+    welcome: 'ಅಲೈ (ALLY) ಸಕ್ರಿಯವಾಗಿದೆ ಮತ್ತು ನಿಮಗೆ ಸಹಾಯ ಮಾಡಲು ಸಿದ್ಧವಾಗಿದೆ.',
     analyzing: 'ವೆಬ್‌ಪುಟದ ರಚನೆಯನ್ನು ವಿಶ್ಲೇಷಿಸಲಾಗುತ್ತಿದೆ...',
     analysis_complete: 'ವೆಬ್‌ಪುಟದ ವಿಶ್ಲೇಷಣೆ ಪೂರ್ಣಗೊಂಡಿದೆ.',
     found_fields: (count: number) => `ನಾನು ${count} ನಮೂನೆ ಕ್ಷೇತ್ರಗಳನ್ನು ಕಂಡುಕೊಂಡಿದ್ದೇನೆ.`,
@@ -332,8 +461,8 @@ export const I18N = {
     reading_page: 'ಪುಟದ ವಿವರಗಳನ್ನು ಓದಲಾಗುತ್ತಿದೆ.',
     reading_headings: 'ಮುಖ್ಯಾಂಶಗಳನ್ನು ಓದಲಾಗುತ್ತಿದೆ.',
     simplify_header: 'ಸರಳ ವಿವರಣೆ',
-    voice_listening: 'ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದ್ದೇನೆ... ದಯವಿಟ್ಟು ಸ್ಪಷ್ಟವಾಗಿ ಮಾತನಾಡಿ.',
+    voice_listening: 'ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದ್ದೇನೆ... ಮಾತನಾಡಿ.',
     voice_stopped: 'ಧ್ವನಿ ಗ್ರಹಿಕೆ ನಿಲ್ಲಿಸಲಾಗಿದೆ.',
-    help_prompt: 'ನೀವು ಹೇಳಬಹುದು: ಫಾರ್ಮ್ ಭರ್ತಿ ಮಾಡಿ, ಜನ್ಮ ದಿನಾಂಕಕ್ಕೆ ಹಿಂತಿರುಗಿ, ಪುಟ ಓದಿ, ಅಥವಾ ಇಂಗ್ಲಿಷ್‌ಗೆ ಬದಲಿಸಿ.'
+    help_prompt: 'ನೀವು ಹೇಳಬಹುದು: ಫಾರ್ಮ್ ಭರ್ತಿ ಮಾಡಿ, ಜನ್ಮ ದಿನಾಂಕಕ್ಕೆ ಹಿಂತಿರುಗಿ, ತಪ್ಪಾಗಿದೆ, ಪುಟ ಓದಿ, ಅಥವಾ ಇಂಗ್ಲಿಷ್‌ಗೆ ಬದಲಿಸಿ.'
   }
 };

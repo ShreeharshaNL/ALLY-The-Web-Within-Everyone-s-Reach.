@@ -1,7 +1,8 @@
 /**
- * Relay DOM Analyzer
- * Parses accessible DOM structure, computes accessible names,
- * assigns stable IDs, and identifies security barriers.
+ * ALLY DOM Analyzer
+ * Brand: ALLY — The Web, Within Everyone's Reach.
+ * Parses accessible DOM structure, groups radio buttons by name,
+ * extracts all options from select dropdowns, and identifies security barriers.
  */
 
 import { AnalyzedElement, PageAnalysisResult, PageHeading, SecurityAlert, ElementType, SelectOption } from '@relay/shared-types';
@@ -10,7 +11,7 @@ let elementCounter = 0;
 
 export class DOMAnalyzer {
   /**
-   * Resets counter and analyzes the active webpage
+   * Analyzes the active webpage
    */
   public static analyzePage(): PageAnalysisResult {
     elementCounter = 0;
@@ -25,10 +26,10 @@ export class DOMAnalyzer {
     const interactiveElements = elements.filter(el => !['heading', 'paragraph', 'link', 'unknown'].includes(el.type));
     const requiredCount = interactiveElements.filter(el => el.required).length;
 
-    // Build purpose and summary
+    // Build summary
     const purpose = this.determinePurpose(pageTitle, headings, interactiveElements);
     const summary = `Found ${interactiveElements.length} form fields (${requiredCount} required) on "${pageTitle}".`;
-    const simplifiedSummary = `This is an online form page where you can submit your details.`;
+    const simplifiedSummary = `This is an accessible online form page where you can submit your details.`;
     const kannadaSummary = `ಈ ಪುಟದಲ್ಲಿ ${interactiveElements.length} ನಮೂನೆ ಕ್ಷೇತ್ರಗಳಿವೆ (${requiredCount} ಕಡ್ಡಾಯ).`;
 
     return {
@@ -72,47 +73,108 @@ export class DOMAnalyzer {
 
   private static extractInteractiveElements(): AnalyzedElement[] {
     const analyzed: AnalyzedElement[] = [];
-    // Select all potential inputs, buttons, selects, and textareas
+    const processedRadioGroups = new Set<string>();
+
     const selector = 'input, select, textarea, button, [role="button"], [role="checkbox"], [role="radio"]';
     const rawElements = document.querySelectorAll<HTMLElement>(selector);
 
     rawElements.forEach((el) => {
-      // Skip hidden, zero-sized or template elements
       if (!this.isVisible(el)) return;
+
+      const type = this.determineElementType(el);
+      const name = el.getAttribute('name') || '';
+
+      // GROUP RADIO BUTTONS BY NAME: Ask only ONCE per radio group!
+      if (type === 'radio' && name) {
+        if (processedRadioGroups.has(name)) {
+          // Tag this radio button with relay-id but do not create a separate task step
+          elementCounter++;
+          const relayId = `relay-el-${elementCounter}`;
+          el.setAttribute('data-relay-id', relayId);
+          return;
+        }
+
+        processedRadioGroups.add(name);
+
+        // Find all radio options in this group
+        const groupRadios = Array.from(document.querySelectorAll<HTMLInputElement>(`input[type="radio"][name="${name}"], [role="radio"][name="${name}"]`));
+        const options: SelectOption[] = groupRadios.map((r, rIdx) => {
+          elementCounter++;
+          const rRelayId = `relay-el-${elementCounter}`;
+          r.setAttribute('data-relay-id', rRelayId);
+
+          const rLabel = this.computeAccessibleName(r) || r.value || `Option ${rIdx + 1}`;
+          return {
+            value: r.value || rLabel,
+            text: rLabel,
+            selected: r.checked
+          };
+        });
+
+        // Compute group label from fieldset legend or nearby label
+        const fieldset = el.closest('fieldset');
+        const legend = fieldset ? fieldset.querySelector('legend')?.textContent?.trim() : '';
+        const groupLabel = legend || name.replace(/[-_]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+
+        elementCounter++;
+        const groupRelayId = `relay-el-${elementCounter}`;
+        el.setAttribute('data-relay-id', groupRelayId);
+
+        const rect = el.getBoundingClientRect();
+        analyzed.push({
+          id: groupRelayId,
+          originalId: el.id || undefined,
+          name,
+          type: 'radio',
+          tagName: 'input',
+          label: groupLabel,
+          value: groupRadios.find(r => r.checked)?.value || undefined,
+          required: groupRadios.some(r => r.required),
+          disabled: groupRadios.every(r => r.disabled),
+          readOnly: false,
+          options,
+          groupName: name,
+          nearbyText: this.getSurroundingText(el),
+          boundingRect: {
+            top: rect.top + window.scrollY,
+            left: rect.left + window.scrollX,
+            width: rect.width,
+            height: rect.height
+          }
+        });
+        return;
+      }
 
       elementCounter++;
       const relayId = `relay-el-${elementCounter}`;
       el.setAttribute('data-relay-id', relayId);
 
-      const type = this.determineElementType(el);
       const label = this.computeAccessibleName(el);
       const placeholder = el.getAttribute('placeholder') || undefined;
       const isRequired = el.hasAttribute('required') || el.getAttribute('aria-required') === 'true' || label.includes('*');
       const isDisabled = (el as any).disabled || el.getAttribute('aria-disabled') === 'true';
       const isReadOnly = (el as any).readOnly || el.getAttribute('aria-readonly') === 'true';
 
-      // Options for select or radio groups
+      // EXTRACT ALL DROPDOWN OPTIONS
       let options: SelectOption[] | undefined;
       if (el.tagName.toLowerCase() === 'select') {
         const selectEl = el as HTMLSelectElement;
-        options = Array.from(selectEl.options).map(opt => ({
-          value: opt.value,
-          text: opt.text.trim(),
-          selected: opt.selected
-        }));
+        options = Array.from(selectEl.options)
+          .filter(opt => opt.value !== '' || opt.text.trim() !== '')
+          .map(opt => ({
+            value: opt.value,
+            text: opt.text.trim(),
+            selected: opt.selected
+          }));
       }
 
-      // Check current value
       let value: string | boolean | undefined;
       if (type === 'checkbox') {
-        value = (el as HTMLInputElement).checked;
-      } else if (type === 'radio') {
         value = (el as HTMLInputElement).checked;
       } else if ('value' in el) {
         value = (el as HTMLInputElement).value;
       }
 
-      // Rect bounds for visual focus ring
       const rect = el.getBoundingClientRect();
 
       analyzed.push({
@@ -143,36 +205,30 @@ export class DOMAnalyzer {
   }
 
   private static computeAccessibleName(el: HTMLElement): string {
-    // 1. Explicit aria-label
     const ariaLabel = el.getAttribute('aria-label');
     if (ariaLabel && ariaLabel.trim()) return ariaLabel.trim();
 
-    // 2. aria-labelledby
     const ariaLabelledBy = el.getAttribute('aria-labelledby');
     if (ariaLabelledBy) {
       const labelEl = document.getElementById(ariaLabelledBy);
       if (labelEl && labelEl.textContent) return labelEl.textContent.trim();
     }
 
-    // 3. HTML label tag with for="id"
     if (el.id) {
       const labelTag = document.querySelector(`label[for="${el.id}"]`);
       if (labelTag && labelTag.textContent) return labelTag.textContent.trim();
     }
 
-    // 4. Wrapping label element
     const parentLabel = el.closest('label');
     if (parentLabel && parentLabel.textContent) {
       return parentLabel.textContent.replace(el.textContent || '', '').trim();
     }
 
-    // 5. Button or anchor text content
     if (['button', 'submit'].includes(el.getAttribute('type') || '') || el.tagName.toLowerCase() === 'button') {
       const btnText = (el.textContent || '').trim();
       if (btnText) return btnText;
     }
 
-    // 6. Nearby preceding text / legend
     const prev = el.previousElementSibling;
     if (prev && ['label', 'span', 'p', 'strong'].includes(prev.tagName.toLowerCase())) {
       const prevText = (prev.textContent || '').trim();
@@ -225,7 +281,6 @@ export class DOMAnalyzer {
     const alerts: SecurityAlert[] = [];
     const htmlLower = document.body.innerHTML.toLowerCase();
 
-    // Check for CAPTCHA
     if (
       document.querySelector('iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="turnstile"], .g-recaptcha, .h-captcha') ||
       htmlLower.includes('g-recaptcha') ||
@@ -234,18 +289,17 @@ export class DOMAnalyzer {
       alerts.push({
         type: 'captcha',
         detected: true,
-        message: 'Security CAPTCHA detected. Relay will pause for you to complete it manually.'
+        message: 'Security CAPTCHA detected. ALLY will pause for you to complete it manually.'
       });
     }
 
-    // Check for OTP fields
     for (const el of elements) {
       const label = el.label.toLowerCase();
       if (label.includes('otp') || label.includes('one time password') || label.includes('verification code')) {
         alerts.push({
           type: 'otp',
           detected: true,
-          message: 'OTP verification field detected. Please enter your mobile OTP when received.',
+          message: 'OTP verification required. Please enter your mobile OTP when received.',
           elementId: el.id
         });
       }

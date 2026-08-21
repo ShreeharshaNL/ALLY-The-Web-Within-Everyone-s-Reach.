@@ -1,7 +1,8 @@
 /**
- * Relay Form Automator
+ * ALLY Form Automator
+ * Brand: ALLY — The Web, Within Everyone's Reach.
  * Interacts with webpage inputs safely, updates React/Vue/Angular states,
- * shows high-contrast focus rings, and blocks unauthorized submissions.
+ * supports radio groups, select dropdown options, and high-visibility focus rings.
  */
 
 import { TaskStep } from '@relay/shared-types';
@@ -37,7 +38,7 @@ export class FormAutomator {
           return this.toggleCheckbox(domEl as HTMLInputElement, Boolean(step.value));
 
         case 'select_radio':
-          return this.selectRadio(domEl as HTMLInputElement);
+          return this.selectRadio(domEl, String(step.value ?? ''));
 
         case 'focus_element':
           domEl.focus();
@@ -45,7 +46,6 @@ export class FormAutomator {
 
         case 'click_button':
         case 'confirm_submit':
-          // Must verify confirmation is granted
           return this.clickButton(domEl, step.action === 'confirm_submit');
 
         default:
@@ -62,7 +62,6 @@ export class FormAutomator {
   private static fillText(el: HTMLInputElement | HTMLTextAreaElement, value: string): { success: boolean; message: string } {
     el.focus();
 
-    // Workaround for React 16+ input setter tracking
     const nativeSetter = Object.getOwnPropertyDescriptor(
       el.tagName.toLowerCase() === 'textarea' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype,
       'value'
@@ -74,7 +73,6 @@ export class FormAutomator {
       el.value = value;
     }
 
-    // Dispatch DOM events for reactivity
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
     el.dispatchEvent(new FocusEvent('blur', { bubbles: true }));
@@ -83,7 +81,7 @@ export class FormAutomator {
   }
 
   /**
-   * Selects an option from a <select> dropdown
+   * Selects an option from a <select> dropdown with text or value matching
    */
   private static selectDropdown(el: HTMLSelectElement, valueOrText: string): { success: boolean; message: string } {
     el.focus();
@@ -92,10 +90,16 @@ export class FormAutomator {
 
     for (let i = 0; i < el.options.length; i++) {
       const opt = el.options[i];
+      const optVal = opt.value.toLowerCase();
+      const optText = opt.text.toLowerCase();
+
       if (
-        opt.value.toLowerCase() === query ||
-        opt.text.toLowerCase() === query ||
-        opt.text.toLowerCase().includes(query)
+        optVal === query ||
+        optText === query ||
+        optText.includes(query) ||
+        (query.includes('mysuru') && (optVal.includes('mys') || optText.includes('mys'))) ||
+        (query.includes('bengaluru') && (optVal.includes('beng') || optText.includes('beng'))) ||
+        (query.includes('belagavi') && (optVal.includes('bela') || optText.includes('bela')))
       ) {
         matchedIndex = i;
         break;
@@ -104,6 +108,7 @@ export class FormAutomator {
 
     if (matchedIndex !== -1) {
       el.selectedIndex = matchedIndex;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
       el.dispatchEvent(new FocusEvent('blur', { bubbles: true }));
       return { success: true, message: `Selected "${el.options[matchedIndex].text}".` };
@@ -126,14 +131,48 @@ export class FormAutomator {
   }
 
   /**
-   * Selects radio button
+   * Selects a radio button from a radio group based on value / label
    */
-  private static selectRadio(el: HTMLInputElement): { success: boolean; message: string } {
-    el.focus();
-    el.checked = true;
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-    return { success: true, message: 'Radio option selected.' };
+  private static selectRadio(el: HTMLElement, targetValue: string): { success: boolean; message: string } {
+    const valLower = targetValue.toLowerCase().trim();
+    let radioToSelect: HTMLInputElement | null = null;
+
+    if (el instanceof HTMLInputElement && el.type === 'radio') {
+      radioToSelect = el;
+    }
+
+    // Check by name if group
+    const name = el.getAttribute('name');
+    if (name) {
+      const groupRadios = Array.from(document.querySelectorAll<HTMLInputElement>(`input[type="radio"][name="${name}"]`));
+      for (const r of groupRadios) {
+        const rVal = (r.value || '').toLowerCase();
+        const rLabel = (r.getAttribute('aria-label') || r.parentElement?.textContent || '').toLowerCase();
+
+        if (
+          rVal === valLower ||
+          rLabel.includes(valLower) ||
+          (valLower.includes('male') && !valLower.includes('female') && rVal === 'male') ||
+          ((valLower.includes('female') || valLower.includes('ಮಹಿಳೆ')) && (rVal === 'female' || rLabel.includes('female'))) ||
+          ((valLower.includes('male') || valLower.includes('ಪುರುಷ')) && !valLower.includes('female') && (rVal === 'male' || rLabel.includes('male'))) ||
+          ((valLower.includes('other') || valLower.includes('ಇತರೆ')) && (rVal === 'other' || rLabel.includes('other')))
+        ) {
+          radioToSelect = r;
+          break;
+        }
+      }
+    }
+
+    if (radioToSelect) {
+      radioToSelect.focus();
+      radioToSelect.checked = true;
+      radioToSelect.dispatchEvent(new Event('input', { bubbles: true }));
+      radioToSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      this.highlightElement(radioToSelect);
+      return { success: true, message: `Option selected.` };
+    }
+
+    return { success: false, message: `Could not match radio option.` };
   }
 
   /**

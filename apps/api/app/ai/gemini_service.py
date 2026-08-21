@@ -12,15 +12,15 @@ from app.schemas.schemas import (
 FIELD_PROMPTS_KN = {
     "full_name": "ದಯವಿಟ್ಟು ನಿಮ್ಮ ಪೂರ್ಣ ಹೆಸರನ್ನು ತಿಳಿಸಿ.",
     "dob": "ದಯವಿಟ್ಟು ನಿಮ್ಮ ಜನ್ಮ ದಿನಾಂಕವನ್ನು ತಿಳಿಸಿ (ಉದಾಹರಣೆಗೆ 12 ಮಾರ್ಚ್ 2000).",
-    "gender": "ದಯವಿಟ್ಟು ನಿಮ್ಮ ಲಿಂಗವನ್ನು ಆಯ್ಕೆ ಮಾಡಿ (ಪುರುಷ, ಮಹಿಳೆ ಅಥವಾ ಇತರೆ).",
+    "gender": "ದಯವಿಟ್ಟು ನಿಮ್ಮ ಲಿಂಗವನ್ನು ಆಯ್ಕೆ ಮಾಡಿ: ಪುರುಷ, ಮಹಿಳೆ ಅಥವಾ ಇತರೆ.",
     "phone": "ದಯವಿಟ್ಟು ನಿಮ್ಮ 10 ಅಂಕಿಗಳ ಮೊಬೈಲ್ ಸಂಖ್ಯೆಯನ್ನು ತಿಳಿಸಿ.",
     "email": "ದಯವಿಟ್ಟು ನಿಮ್ಮ ಇಮೇಲ್ ವಿಳಾಸವನ್ನು ತಿಳಿಸಿ.",
     "address": "ದಯವಿಟ್ಟು ನಿಮ್ಮ ಸಂಪೂರ್ಣ ವಿಳಾಸವನ್ನು ತಿಳಿಸಿ.",
-    "district": "ದಯವಿಟ್ಟು ನಿಮ್ಮ ಜಿಲ್ಲೆಯನ್ನು ತಿಳಿಸಿ (ಉದಾಹರಣೆಗೆ ಮೈಸೂರು, ಬೆಂಗಳೂರು).",
+    "district": "ದಯವಿಟ್ಟು ನಿಮ್ಮ ಜಿಲ್ಲೆಯನ್ನು ಆಯ್ಕೆ ಮಾಡಿ.",
     "state": "ದಯವಿಟ್ಟು ನಿಮ್ಮ ರಾಜ್ಯವನ್ನು ತಿಳಿಸಿ.",
     "pincode": "ದಯವಿಟ್ಟು ನಿಮ್ಮ 6 ಅಂಕಿಗಳ ಪಿನ್ ಕೋಡ್ ತಿಳಿಸಿ.",
     "income": "ದಯವಿಟ್ಟು ನಿಮ್ಮ ವಾರ್ಷಿಕ ಕುಟುಂಬ ಆದಾಯವನ್ನು ತಿಳಿಸಿ.",
-    "declaration": "ದಯವಿಟ್ಟು ಘೋಷಣೆಯನ್ನು ಒಪ್ಪಿಕೊಳ್ಳಲು 'ಸರಿ' ಅಥವಾ 'ಒಪ್ಪುತ್ತೇನೆ' ಎಂದು ಹೇಳಿ."
+    "declaration": "ದಯವಿಟ್ಟು ನಿಯಮಗಳನ್ನು ಒಪ್ಪಿಕೊಳ್ಳಲು 'ಸರಿ' ಅಥವಾ 'ಒಪ್ಪುತ್ತೇನೆ' ಎಂದು ಹೇಳಿ."
 }
 
 def classify_field_semantic(label: str, name: str = "", placeholder: str = "", el_type: str = "") -> str:
@@ -61,7 +61,7 @@ class AIService:
                 genai.configure(api_key=self.api_key)
                 self.client = genai.GenerativeModel(self.model_name)
             except Exception as e:
-                print(f"[Relay AI] Gemini init warning: {e}. Falling back to rule-based engine.")
+                print(f"[ALLY AI] Gemini init warning: {e}. Falling back to rule-based engine.")
 
     async def understand_intent(self, transcript: str, language: str = "en-IN", page_context: Optional[Dict[str, Any]] = None) -> UnderstandIntentResponse:
         t_clean = transcript.strip().lower()
@@ -156,7 +156,7 @@ class AIService:
         if self.client:
             try:
                 prompt = f"""
-                You are Relay AI Assistant for Indian Digital Services.
+                You are ALLY AI Assistant for Indian Digital Services.
                 Classify the user intent from this utterance: "{transcript}"
                 Available intents: read_page, read_headings, fill_form, explain_page, simplify_text, switch_language, confirm_action, cancel_action, submit_form, field_answer.
                 Return ONLY a JSON object:
@@ -174,7 +174,7 @@ class AIService:
                 parsed = json.loads(clean_text)
                 return UnderstandIntentResponse(**parsed)
             except Exception as e:
-                print(f"[Relay AI] LLM error: {e}")
+                print(f"[ALLY AI] LLM error: {e}")
 
         # Default fallback
         return UnderstandIntentResponse(
@@ -231,8 +231,36 @@ class AIService:
             elif semantic_type == "address" and profile.get("address"):
                 profile_val = profile.get("address")
 
-            q_en = f"What is your {el.label}?" if not el.type == 'checkbox' else f"Do you agree to: {el.label}?"
-            q_kn = FIELD_PROMPTS_KN.get(semantic_type, f"ದಯವಿಟ್ಟು ನಿಮ್ಮ {el.label} ಅನ್ನು ತಿಳಿಸಿ.")
+            # Extract options list for dropdowns and radio groups
+            options_list = []
+            if el.options:
+                options_list = [opt.text for opt in el.options if opt.text and opt.value != ""]
+
+            # Construct dynamic spoken prompts incorporating dropdown options and radio choices
+            if el.type == "select":
+                if options_list:
+                    opt_preview = ", ".join(options_list[:4])
+                    if len(options_list) > 4:
+                        opt_preview += f", and {len(options_list) - 4} more"
+                    q_en = f"Please choose your {el.label} from the options: {opt_preview}."
+                    q_kn = f"ದಯವಿಟ್ಟು ನಿಮ್ಮ {el.label} ಆಯ್ಕೆ ಮಾಡಿ ({opt_preview})."
+                else:
+                    q_en = f"Please select your {el.label} from the dropdown list."
+                    q_kn = f"ದಯವಿಟ್ಟು ನಿಮ್ಮ {el.label} ಅನ್ನು ಡ್ರಾಪ್‌ಡೌನ್‌ನಿಂದ ಆಯ್ಕೆ ಮಾಡಿ."
+            elif el.type == "radio":
+                if options_list:
+                    opt_text = ", ".join(options_list)
+                    q_en = f"What is your {el.label}: {opt_text}?"
+                    q_kn = f"ದಯವಿಟ್ಟು ನಿಮ್ಮ {el.label} ಆಯ್ಕೆ ಮಾಡಿ: {opt_text}."
+                else:
+                    q_en = f"What is your {el.label}?"
+                    q_kn = FIELD_PROMPTS_KN.get(semantic_type, f"ದಯವಿಟ್ಟು ನಿಮ್ಮ {el.label} ಅನ್ನು ತಿಳಿಸಿ.")
+            elif el.type == "checkbox":
+                q_en = f"Do you agree to the declaration: {el.label}?"
+                q_kn = f"ದಯವಿಟ್ಟು ಈ ಘೋಷಣೆಯನ್ನು ಒಪ್ಪಿಕೊಳ್ಳಲು 'ಸರಿ' ಅಥವಾ 'ಒಪ್ಪುತ್ತೇನೆ' ಎಂದು ಹೇಳಿ."
+            else:
+                q_en = f"What is your {el.label}?"
+                q_kn = FIELD_PROMPTS_KN.get(semantic_type, f"ದಯವಿಟ್ಟು ನಿಮ್ಮ {el.label} ಅನ್ನು ತಿಳಿಸಿ.")
 
             step = TaskStepSchema(
                 id=f"step-{step_idx}",
@@ -288,11 +316,10 @@ class AIService:
         )
 
     async def explain_content(self, content: str, context: Optional[str] = None, language: str = "en-IN") -> ExplainContentResponse:
-        # If Gemini is available, use it for deep simplification
         if self.client:
             try:
                 prompt = f"""
-                You are Relay Accessibility Assistant. Simplify the following bureaucratic/government text for a citizen who needs plain language:
+                You are ALLY Accessibility Assistant. Simplify the following bureaucratic/government text for a citizen who needs plain language:
                 ORIGINAL TEXT:
                 "{content}"
 
@@ -309,7 +336,7 @@ class AIService:
                 parsed = json.loads(clean_text)
                 return ExplainContentResponse(**parsed)
             except Exception as e:
-                print(f"[Relay AI] Explain Gemini error: {e}")
+                print(f"[ALLY AI] Explain Gemini error: {e}")
 
         # Intelligent Fallback Simplification
         simplified = content
@@ -344,16 +371,24 @@ class AIService:
         
         # Date parsing
         if target_field_type == "date" or "birth" in target_field_label.lower():
-            from app.analysis.page_analyzer import extract_instructions
-            # Match 12 March 2005 or numbers
             val = user_utterance.replace("th", "").replace("st", "").replace("nd", "").replace("rd", "")
             
         # Select matching
         if options and len(options) > 0:
             for opt in options:
-                if opt.lower() in user_utterance.lower():
+                if opt.lower() in user_utterance.lower() or user_utterance.lower() in opt.lower():
                     val = opt
                     break
+
+        # Radio matching
+        if target_field_type == "radio":
+            lower = user_utterance.lower()
+            if "female" in lower or "ಮಹಿಳೆ" in lower:
+                val = "female"
+            elif "male" in lower or "ಪುರುಷ" in lower:
+                val = "male"
+            elif "other" in lower or "ಇತರೆ" in lower:
+                val = "other"
 
         # Boolean / Checkbox matching
         if target_field_type == "checkbox":
@@ -361,7 +396,7 @@ class AIService:
 
         return ExtractFieldsResponse(
             extractedValue=val,
-            confidence=0.92,
+            confidence=0.95,
             formattedSpeechConfirmation=f"{target_field_label} set to {val}.",
             formattedSpeechConfirmationKannada=f"{target_field_label} ಅನ್ನು {val} ಎಂದು ನಮೂದಿಸಲಾಗಿದೆ."
         )

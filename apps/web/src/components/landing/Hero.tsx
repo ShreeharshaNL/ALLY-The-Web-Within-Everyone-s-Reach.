@@ -9,8 +9,8 @@ export const Hero: React.FC = () => {
 
   const handleHearIntroduction = () => {
     const text = isKannada
-      ? 'ನಮಸ್ಕಾರ! ರಿಲೇ ಗೆ ಸುಸ್ವಾಗತ. ತಂತ್ರಜ್ಞಾನ ನಿಮ್ಮೊಂದಿಗೆ ಅರ್ಧದಾರಿಯವರೆಗೆ ಭೇಟಿಯಾಗುತ್ತದೆ. ಸಂಕೀರ್ಣ ವೆಬ್‌ಸೈಟ್‌ಗಳನ್ನು ಧ್ವನಿಯ ಮೂಲಕ ಸುಲಭವಾಗಿ ಬಳಸಿ.'
-      : 'Welcome to Relay. Technology that meets you halfway. Make any digital experience easier to access using voice and natural language.';
+      ? 'ನಮಸ್ಕಾರ! ಅಲೈ (ALLY) ಗೆ ಸುಸ್ವಾಗತ. ಎಲ್ಲರ ಕೈಗೆಟುಕುವ ಅಂತರ್ಜಾಲ. ಸಂಕೀರ್ಣ ವೆಬ್‌ಸೈಟ್‌ಗಳನ್ನು ಧ್ವನಿಯ ಮೂಲಕ ಸುಲಭವಾಗಿ ಬಳಸಿ.'
+      : "Welcome to ALLY. The Web, Within Everyone's Reach. Make any digital experience easier to access using voice and natural language.";
     speak(text);
   };
 
@@ -27,23 +27,23 @@ export const Hero: React.FC = () => {
           {/* Badge */}
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-100/80 border border-emerald-300 text-emerald-800 text-xs font-semibold shadow-sm">
             <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-            <span>{isKannada ? 'ಭಾರತೀಯ ನಾಗರಿಕ ಸೇವೆಗಳಿಗಾಗಿ ಎಐ ಸಹಾಯಕ' : 'AI-Powered Accessibility Layer for Indian Digital Services'}</span>
+            <span>{isKannada ? 'ಭಾರತೀಯ ನಾಗರಿಕ ಸೇವೆಗಳಿಗಾಗಿ ಎಐ ಪ್ರವೇಶಸಾಧ್ಯತಾ ಸಹಾಯಕ' : 'AI-Powered Accessibility Layer for Indian Digital Services'}</span>
           </div>
 
           {/* Headline */}
           <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-slate-900 leading-[1.15]">
             {isKannada ? (
               <>
-                ತಂತ್ರಜ್ಞಾನ ನಿಮ್ಮೊಂದಿಗೆ <br />
+                ಎಲ್ಲರ ಕೈಗೆಟುಕುವ <br />
                 <span className="bg-gradient-to-r from-emerald-600 to-teal-600 bg-clip-text text-transparent">
-                  ಅರ್ಧದಾರಿಯವರೆಗೆ ಭೇಟಿಯಾಗುತ್ತದೆ.
+                  ಅಂತರ್ಜಾಲ.
                 </span>
               </>
             ) : (
               <>
-                Technology that meets you <br />
+                The Web, Within <br />
                 <span className="bg-gradient-to-r from-emerald-600 to-teal-600 bg-clip-text text-transparent">
-                  halfway.
+                  Everyone's Reach.
                 </span>
               </>
             )}
@@ -53,7 +53,7 @@ export const Hero: React.FC = () => {
           <p className="text-lg sm:text-xl text-slate-600 max-w-2xl mx-auto leading-relaxed">
             {isKannada
               ? 'ಸಂಕೀರ್ಣ ಸರ್ಕಾರಿ ಅರ್ಜಿಗಳು, ನಮೂನೆಗಳು ಮತ್ತು ವೆಬ್‌ಪುಟಗಳನ್ನು ಧ್ವನಿಯ ಮೂಲಕ ಅರ್ಥಮಾಡಿಕೊಳ್ಳಿ, ನ್ಯಾವಿಗೇಟ್ ಮಾಡಿ ಮತ್ತು ಸುಲಭವಾಗಿ ಭರ್ತಿ ಮಾಡಿ.'
-              : 'Make any digital experience easier to access. Relay analyzes complex government portals and forms, guiding blind, low-vision, and everyday citizens through natural voice conversations.'}
+              : 'Make any digital experience easier to access. ALLY analyzes complex government portals and forms, guiding blind, low-vision, and everyday citizens through natural voice conversations.'}
           </p>
 
           {/* CTA Button Group */}

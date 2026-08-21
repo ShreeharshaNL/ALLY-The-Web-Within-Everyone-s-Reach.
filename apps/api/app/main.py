@@ -20,16 +20,16 @@ async def lifespan(app: FastAPI):
     await engine.dispose()
 
 app = FastAPI(
-    title=settings.PROJECT_NAME,
+    title="ALLY API",
     version=settings.VERSION,
-    description="Relay AI Accessibility Assistant Backend API for Indian Digital Services",
+    description="ALLY — The Web, Within Everyone's Reach. AI Accessibility Assistant Backend API for Indian Digital Services",
     lifespan=lifespan
 )
 
 # CORS Configuration
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], # Supports local dev, web apps, and Chrome Extensions
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -46,8 +46,8 @@ app.include_router(speech_router, prefix="/api/v1")
 @app.get("/")
 async def root():
     return {
-        "name": "Relay API",
-        "tagline": "Technology that meets you halfway.",
+        "name": "ALLY API",
+        "tagline": "The Web, Within Everyone's Reach.",
         "status": "online",
         "version": settings.VERSION,
         "docs": "/docs"

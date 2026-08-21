@@ -20,28 +20,27 @@ async def get_or_create_user(db: AsyncSession, email: str, full_name: str = None
     if not user:
         user = User(
             email=email,
-            full_name=full_name or email.split("@")[0].title(),
-            avatar_url=avatar_url or "https://api.dicebear.com/7.x/avataaars/svg?seed=" + email,
+            full_name=full_name or email.split("@")[0].replace(".", " ").title(),
+            avatar_url=avatar_url or f"https://api.dicebear.com/7.x/avataaars/svg?seed={email}",
             google_id=google_id
         )
         db.add(user)
         await db.flush()
         
-        # Initialize default profile with Indian demo defaults if Rahul Kumar
-        is_demo_rahul = "rahul" in email.lower() or "demo" in email.lower()
+        # Initialize default user profile
         profile = Profile(
             user_id=user.id,
-            full_name=user.full_name or "Rahul Kumar",
-            dob="2000-03-12" if is_demo_rahul else None,
-            gender="male" if is_demo_rahul else None,
-            phone_number="9876543210" if is_demo_rahul else None,
+            full_name=user.full_name,
             email=user.email,
-            address="14th Cross, Kuvempunagar" if is_demo_rahul else None,
-            city="Mysuru" if is_demo_rahul else None,
-            district="Mysuru" if is_demo_rahul else None,
-            state="Karnataka" if is_demo_rahul else None,
-            pin_code="570023" if is_demo_rahul else None,
-            preferred_language="kn-IN" if is_demo_rahul else "en-IN"
+            dob=None,
+            gender=None,
+            phone_number=None,
+            address=None,
+            city=None,
+            district=None,
+            state="Karnataka",
+            pin_code=None,
+            preferred_language="en-IN"
         )
         db.add(profile)
         
@@ -50,9 +49,9 @@ async def get_or_create_user(db: AsyncSession, email: str, full_name: str = None
             user_id=user.id,
             high_contrast=False,
             large_text=False,
-            voice_speed=1.0,
+            voice_speed=0.92,
             voice_pitch=1.0,
-            preferred_speech_lang="kn-IN" if is_demo_rahul else "en-IN",
+            preferred_speech_lang="en-IN",
             auto_read_page_on_load=False,
             show_focus_ring=True,
             focus_ring_color="#f59e0b",
@@ -73,7 +72,7 @@ async def get_or_create_user(db: AsyncSession, email: str, full_name: str = None
         await db.commit()
         await db.refresh(user)
     else:
-        # Update details if changed
+        # Update user details if updated from Google
         if full_name and user.full_name != full_name:
             user.full_name = full_name
         if avatar_url and user.avatar_url != avatar_url:
@@ -88,18 +87,18 @@ async def get_or_create_user(db: AsyncSession, email: str, full_name: str = None
 @router.post("/google", response_model=TokenResponse)
 async def google_auth(auth_data: GoogleAuthRequest, db: AsyncSession = Depends(get_db)):
     """
-    Authenticate using Google OAuth token or fallback payload.
-    Verifies token with Google OAuth2 endpoints when credential is provided.
+    Authenticate using Google OAuth 2.0 ID Token.
+    Verifies token with Google's public tokeninfo endpoint.
     """
     email = auth_data.email
     name = auth_data.name
     avatar_url = auth_data.avatar_url
     google_id = None
     
-    # If Google credential token is sent and Google Client ID is configured, verify with Google
-    if auth_data.credential and settings.GOOGLE_CLIENT_ID:
+    # 1. Verify Google ID token if provided
+    if auth_data.credential:
         try:
-            async with httpx.AsyncClient() as client:
+            async with httpx.AsyncClient(timeout=10.0) as client:
                 resp = await client.get(
                     f"https://oauth2.googleapis.com/tokeninfo?id_token={auth_data.credential}"
                 )
@@ -109,47 +108,36 @@ async def google_auth(auth_data: GoogleAuthRequest, db: AsyncSession = Depends(g
                     name = token_info.get("name")
                     avatar_url = token_info.get("picture")
                     google_id = token_info.get("sub")
+                    
+                    # Verify audience if client id is configured
+                    if settings.GOOGLE_CLIENT_ID:
+                        aud = token_info.get("aud")
+                        if aud != settings.GOOGLE_CLIENT_ID:
+                            raise HTTPException(
+                                status_code=status.HTTP_401_UNAUTHORIZED,
+                                detail="Google Client ID mismatch"
+                            )
                 else:
                     raise HTTPException(
                         status_code=status.HTTP_401_UNAUTHORIZED,
                         detail="Invalid Google OAuth token"
                     )
+        except HTTPException:
+            raise
         except Exception as e:
             if not email:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"OAuth verification error: {str(e)}"
+                    detail=f"Google OAuth verification error: {str(e)}"
                 )
     
     if not email:
-        email = "demo.user@relay-accessibility.in"
-        name = name or "Rahul Kumar"
-        avatar_url = avatar_url or "https://api.dicebear.com/7.x/avataaars/svg?seed=Rahul"
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email address is required for authentication"
+        )
 
     user = await get_or_create_user(db, email=email, full_name=name, avatar_url=avatar_url, google_id=google_id)
-    token = create_access_token({"sub": user.id, "email": user.email})
-    
-    return TokenResponse(
-        access_token=token,
-        token_type="bearer",
-        user={
-            "id": user.id,
-            "email": user.email,
-            "full_name": user.full_name,
-            "avatar_url": user.avatar_url
-        }
-    )
-
-@router.post("/mock-login", response_model=TokenResponse)
-async def mock_login(auth_data: GoogleAuthRequest, db: AsyncSession = Depends(get_db)):
-    """
-    Instant Dev & Evaluation Login with preconfigured personas (e.g. Rahul Kumar, Priya Sharma).
-    """
-    email = auth_data.email or "rahul.kumar@relay.demo"
-    name = auth_data.name or "Rahul Kumar"
-    avatar = auth_data.avatar_url or "https://api.dicebear.com/7.x/avataaars/svg?seed=RahulKumar"
-    
-    user = await get_or_create_user(db, email=email, full_name=name, avatar_url=avatar)
     token = create_access_token({"sub": user.id, "email": user.email})
     
     return TokenResponse(
