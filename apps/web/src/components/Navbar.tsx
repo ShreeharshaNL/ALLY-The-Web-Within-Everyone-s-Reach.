@@ -2,16 +2,17 @@ import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useAccessibility } from '../context/AccessibilityContext';
-import { Globe, Eye, LogOut, Menu, X, Sparkles } from 'lucide-react';
+import { Globe, Eye, LogOut, Menu, X, Sun, Moon } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 
 export const Navbar: React.FC = () => {
   const { user, logout } = useAuth();
-  const { preferences, toggleHighContrast, toggleLanguage } = useAccessibility();
+  const { preferences, toggleHighContrast, toggleLanguage, toggleTheme } = useAccessibility();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
 
   const isKannada = preferences.preferredSpeechLang === 'kn-IN';
+  const isLight = preferences.theme === 'light';
 
   const navLinks = [
     { name: isKannada ? 'ನಾಗರಿಕ ಪೋರ್ಟಲ್ ಡೆಮೊ' : 'Live Demo Portal', path: '/demo' },
@@ -20,12 +21,18 @@ export const Navbar: React.FC = () => {
   ];
 
   return (
-    <header className="sticky top-0 z-50 bg-[#030712]/90 backdrop-blur-xl border-b border-slate-800/80 transition-colors font-sans">
+    <header
+      className={`sticky top-0 z-50 transition-colors font-sans backdrop-blur-xl ${
+        isLight
+          ? 'bg-white/90 border-b border-slate-200 text-slate-900 shadow-sm'
+          : 'bg-[#030712]/90 border-b border-slate-800/80 text-white'
+      }`}
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-18 sm:h-20">
           {/* Brand Logo */}
           <Link to="/" className="group focus:outline-none focus:ring-2 focus:ring-emerald-500 rounded-2xl p-1">
-            <BrandLogo size={42} />
+            <BrandLogo size={40} />
           </Link>
 
           {/* Desktop Navigation Links */}
@@ -34,8 +41,14 @@ export const Navbar: React.FC = () => {
               <Link
                 key={link.path}
                 to={link.path}
-                className={`text-xs font-bold transition hover:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 rounded-lg px-3 py-1.5 ${
-                  location.pathname === link.path ? 'text-emerald-400 bg-slate-900/80 border border-slate-800' : 'text-slate-400'
+                className={`text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-emerald-500 rounded-lg px-3 py-1.5 ${
+                  location.pathname === link.path
+                    ? isLight
+                      ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
+                      : 'text-emerald-400 bg-slate-900/80 border border-slate-800'
+                    : isLight
+                    ? 'text-slate-600 hover:text-emerald-700'
+                    : 'text-slate-400 hover:text-emerald-400'
                 }`}
               >
                 {link.name}
@@ -45,14 +58,32 @@ export const Navbar: React.FC = () => {
 
           {/* Right Action Bar & Accessibility Toggles */}
           <div className="flex items-center gap-2 sm:gap-3">
+            {/* Theme Toggle (Light / Dark Mode) */}
+            <button
+              onClick={toggleTheme}
+              className={`p-2 rounded-xl border transition shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+                isLight
+                  ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800'
+                  : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-amber-300'
+              }`}
+              title={isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
+              aria-label="Toggle Theme Mode"
+            >
+              {isLight ? <Moon className="w-4 h-4 text-slate-700" /> : <Sun className="w-4 h-4 text-amber-400" />}
+            </button>
+
             {/* Language Toggle */}
             <button
               onClick={toggleLanguage}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-800 bg-slate-900/90 hover:bg-slate-800 text-xs font-bold text-slate-300 transition shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+                isLight
+                  ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800'
+                  : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300'
+              }`}
               title="Toggle Language (English / Kannada)"
               aria-label="Switch between English and Kannada"
             >
-              <Globe className="w-3.5 h-3.5 text-emerald-400" />
+              <Globe className="w-3.5 h-3.5 text-emerald-500" />
               <span>{isKannada ? 'ಕನ್ನಡ' : 'English'}</span>
             </button>
 
@@ -62,7 +93,9 @@ export const Navbar: React.FC = () => {
               className={`p-2 rounded-xl border transition shadow-sm focus:outline-none focus:ring-2 focus:ring-amber-500 ${
                 preferences.highContrast
                   ? 'bg-amber-400 border-amber-500 text-black font-bold'
-                  : 'bg-slate-900/90 border-slate-800 text-slate-400 hover:bg-slate-800'
+                  : isLight
+                  ? 'bg-slate-100 border-slate-300 text-slate-600 hover:bg-slate-200'
+                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800'
               }`}
               title="Toggle High Contrast Mode"
               aria-label="Toggle High Contrast Mode"
@@ -75,7 +108,11 @@ export const Navbar: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Link
                   to="/dashboard"
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs font-bold text-white transition hover:border-emerald-500/40"
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition ${
+                    isLight
+                      ? 'bg-slate-100 border-slate-300 text-slate-800 hover:border-emerald-500'
+                      : 'bg-slate-900 border-slate-800 text-white hover:border-emerald-500/40'
+                  }`}
                 >
                   <img
                     src={user.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=User'}
@@ -86,7 +123,7 @@ export const Navbar: React.FC = () => {
                 </Link>
                 <button
                   onClick={logout}
-                  className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-rose-950/40 transition"
+                  className="p-2 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition"
                   title="Sign Out"
                   aria-label="Sign Out"
                 >
@@ -116,13 +153,19 @@ export const Navbar: React.FC = () => {
 
       {/* Mobile Menu Dropdown */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-slate-800 bg-[#030712] px-4 pt-2 pb-4 space-y-2">
+        <div
+          className={`md:hidden border-t px-4 pt-2 pb-4 space-y-2 ${
+            isLight ? 'bg-white border-slate-200' : 'bg-[#030712] border-slate-800'
+          }`}
+        >
           {navLinks.map((link) => (
             <Link
               key={link.path}
               to={link.path}
               onClick={() => setMobileMenuOpen(false)}
-              className="block px-3 py-2 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-900"
+              className={`block px-3 py-2 rounded-lg text-xs font-bold ${
+                isLight ? 'text-slate-700 hover:bg-slate-100' : 'text-slate-300 hover:bg-slate-900'
+              }`}
             >
               {link.name}
             </Link>
@@ -131,7 +174,7 @@ export const Navbar: React.FC = () => {
             <Link
               to="/dashboard"
               onClick={() => setMobileMenuOpen(false)}
-              className="block px-3 py-2 rounded-lg text-xs font-bold text-emerald-400 hover:bg-emerald-950/40"
+              className="block px-3 py-2 rounded-lg text-xs font-bold text-emerald-500 hover:bg-emerald-500/10"
             >
               Dashboard
             </Link>

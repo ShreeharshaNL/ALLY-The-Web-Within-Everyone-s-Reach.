@@ -6,16 +6,14 @@ import {
   Square,
   CheckCircle2,
   Play,
-  RotateCcw,
-  Sparkles,
-  Shield,
-  Eye
+  RotateCcw
 } from 'lucide-react';
 import { useAccessibility } from '../../context/AccessibilityContext';
 
 export const Hero: React.FC = () => {
   const { preferences, speak } = useAccessibility();
   const isKannada = preferences.preferredSpeechLang === 'kn-IN';
+  const isLight = preferences.theme === 'light';
 
   const [simState, setSimState] = useState<'idle' | 'listening' | 'speaking'>('idle');
   const [activeStep, setActiveStep] = useState<number>(1);
@@ -73,15 +71,25 @@ export const Hero: React.FC = () => {
   };
 
   return (
-    <section className="relative overflow-hidden pt-14 pb-24 lg:pt-20 lg:pb-32 bg-[#030712] text-white">
-      {/* 1. Authentic Abstract Dark Mesh Image Background with Subtle Gradient Vignette */}
-      <div className="absolute inset-0 z-0 opacity-40 pointer-events-none overflow-hidden">
+    <section
+      className={`relative overflow-hidden pt-14 pb-24 lg:pt-20 lg:pb-32 transition-colors ${
+        isLight ? 'bg-slate-50 text-slate-900' : 'bg-[#030712] text-white'
+      }`}
+    >
+      {/* 1. Dynamic Abstract Image Background (Light Grid vs Dark Mesh) */}
+      <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
         <img
-          src="/assets/dark-mesh.jpg"
-          alt="Abstract Dark Mesh Texture"
-          className="w-full h-full object-cover object-center"
+          src={isLight ? '/assets/light-grid.jpg' : '/assets/dark-mesh.jpg'}
+          alt="Abstract Backdrop"
+          className={`w-full h-full object-cover object-center ${isLight ? 'opacity-70' : 'opacity-40'}`}
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#030712] via-[#030712]/60 to-[#030712]/90" />
+        <div
+          className={`absolute inset-0 bg-gradient-to-t ${
+            isLight
+              ? 'from-slate-50 via-slate-50/50 to-slate-50/80'
+              : 'from-[#030712] via-[#030712]/60 to-[#030712]/90'
+          }`}
+        />
       </div>
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -91,35 +99,41 @@ export const Hero: React.FC = () => {
           {/* Major Column (61.8% Proportion) */}
           <div className="w-full lg:w-[61.8%] space-y-7 text-center lg:text-left">
             
-            {/* Harmonic Eyebrow Tag */}
-            <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#0b1329]/90 border border-emerald-500/30 text-emerald-400 text-xs font-bold shadow-lg backdrop-blur-md">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            {/* Eyebrow Tag */}
+            <div
+              className={`inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full text-xs font-bold shadow-sm backdrop-blur-md ${
+                isLight
+                  ? 'bg-white border border-emerald-300 text-emerald-800'
+                  : 'bg-[#0b1329]/90 border border-emerald-500/30 text-emerald-400'
+              }`}
+            >
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               <span className="font-mono uppercase tracking-widest text-[11px]">
                 {isKannada ? 'ಭಾರತೀಯ ನಾಗರಿಕ ಸೇವೆಗಳಿಗಾಗಿ ಎಐ ಪ್ರವೇಶಸಾಧ್ಯತಾ ವೇದಿಕೆ' : 'AI Accessibility Platform for Indian Portals'}
               </span>
             </div>
 
-            {/* Harmonic H1 Typography (Golden Ratio Scale 60px / 3.75rem) */}
-            <h1 className="text-4xl sm:text-5xl lg:text-[3.75rem] font-black tracking-tight text-white leading-[1.08]">
+            {/* Headline */}
+            <h1 className="text-4xl sm:text-5xl lg:text-[3.75rem] font-black tracking-tight leading-[1.08]">
               {isKannada ? (
                 <>
                   ಎಲ್ಲರ ಕೈಗೆಟುಕುವ <br />
-                  <span className="text-emerald-400">
+                  <span className={isLight ? 'text-emerald-700' : 'text-emerald-400'}>
                     ಅಂತರ್ಜಾಲ.
                   </span>
                 </>
               ) : (
                 <>
                   The Web, Within <br />
-                  <span className="text-emerald-400">
+                  <span className={isLight ? 'text-emerald-700' : 'text-emerald-400'}>
                     Everyone's Reach.
                   </span>
                 </>
               )}
             </h1>
 
-            {/* Body Copy - Concise & Direct */}
-            <p className="text-base sm:text-lg text-slate-300 max-w-xl leading-relaxed font-normal">
+            {/* Punchy Body Copy */}
+            <p className={`text-base sm:text-lg max-w-xl leading-relaxed font-normal ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
               {isKannada
                 ? 'ಗೂಗಲ್ ಫಾರ್ಮ್‌ಗಳು ಮತ್ತು ಸರ್ಕಾರಿ ಪೋರ್ಟಲ್‌ಗಳನ್ನು ಧ್ವನಿಯ ಮೂಲಕ ಸುಲಭವಾಗಿ ಭರ್ತಿ ಮಾಡಿ.'
                 : 'Conversational voice assistant for filling Google Forms and public citizen portals in English and Kannada.'}
@@ -137,9 +151,13 @@ export const Hero: React.FC = () => {
 
               <button
                 onClick={handleHearIntroduction}
-                className="px-6 py-4 rounded-2xl bg-[#0b1329]/90 hover:bg-[#111c38] border border-slate-700/80 text-white font-bold text-sm flex items-center justify-center gap-2.5 transition backdrop-blur-md"
+                className={`px-6 py-4 rounded-2xl border font-bold text-sm flex items-center justify-center gap-2.5 transition backdrop-blur-md ${
+                  isLight
+                    ? 'bg-white hover:bg-slate-100 border-slate-300 text-slate-800 shadow-sm'
+                    : 'bg-[#0b1329]/90 hover:bg-[#111c38] border-slate-700/80 text-white'
+                }`}
               >
-                <Volume2 className="w-4 h-4 text-emerald-400" />
+                <Volume2 className="w-4 h-4 text-emerald-500" />
                 <span>{isKannada ? 'ಪರಿಚಯ ಆಲಿಸಿ' : 'Hear Audio Intro'}</span>
               </button>
 
@@ -153,38 +171,41 @@ export const Hero: React.FC = () => {
             </div>
 
             {/* Trust Metrics */}
-            <div className="pt-4 flex flex-wrap items-center justify-center lg:justify-start gap-6 text-xs font-semibold text-slate-400 font-mono">
+            <div className={`pt-4 flex flex-wrap items-center justify-center lg:justify-start gap-6 text-xs font-semibold font-mono ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
               <span className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" /> English & Kannada (ಕನ್ನಡ)
+                <CheckCircle2 className="w-4 h-4 text-emerald-500" /> English & Kannada (ಕನ್ನಡ)
               </span>
               <span className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Google Forms & State Portals
+                <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Google Forms & State Portals
               </span>
               <span className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Zero Security Bypass
+                <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Zero Security Bypass
               </span>
             </div>
           </div>
 
           {/* Minor Column (38.2% Proportion): Precision Voice Console */}
           <div className="w-full lg:w-[38.2%]">
-            <div className="rounded-3xl bg-[#0b1329]/90 border border-slate-700/90 p-6 sm:p-7 shadow-2xl backdrop-blur-xl relative overflow-hidden space-y-5">
-              
+            <div
+              className={`rounded-3xl border p-6 sm:p-7 shadow-2xl backdrop-blur-xl relative overflow-hidden space-y-5 ${
+                isLight ? 'bg-white/90 border-slate-200 text-slate-900' : 'bg-[#0b1329]/90 border-slate-700/90 text-white'
+              }`}
+            >
               {/* Header Bar */}
-              <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+              <div className={`flex items-center justify-between border-b pb-4 ${isLight ? 'border-slate-200' : 'border-slate-800'}`}>
                 <div className="flex items-center gap-2.5">
-                  <div className={`w-2.5 h-2.5 rounded-full ${simState === 'listening' ? 'bg-rose-500 animate-ping' : simState === 'speaking' ? 'bg-cyan-400 animate-pulse' : 'bg-emerald-400'}`} />
-                  <span className="text-xs font-mono font-bold text-white uppercase tracking-wider">
+                  <div className={`w-2.5 h-2.5 rounded-full ${simState === 'listening' ? 'bg-rose-500 animate-ping' : simState === 'speaking' ? 'bg-cyan-400 animate-pulse' : 'bg-emerald-500'}`} />
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider">
                     {simState === 'listening' ? 'Listening...' : simState === 'speaking' ? 'Speaking...' : 'ALLY Voice Console'}
                   </span>
                 </div>
-                <span className="text-[10px] font-mono font-bold bg-emerald-950 text-emerald-400 border border-emerald-800/80 px-2.5 py-0.5 rounded-full">
+                <span className="text-[10px] font-mono font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">
                   Gemini 1.5 Flash
                 </span>
               </div>
 
               {/* Soundwave Oscilloscope */}
-              <div className="h-14 bg-[#050914] rounded-2xl border border-slate-800 p-3 flex items-center justify-center gap-1.5 overflow-hidden">
+              <div className={`h-14 rounded-2xl border p-3 flex items-center justify-center gap-1.5 overflow-hidden ${isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#050914] border-slate-800'}`}>
                 {[12, 24, 40, 18, 32, 48, 20, 36, 14, 28, 44, 22, 38, 16, 30, 42, 20, 34, 12].map((height, i) => (
                   <div
                     key={i}
@@ -192,7 +213,7 @@ export const Hero: React.FC = () => {
                       height: simState !== 'idle' ? `${Math.max(6, (height * (i % 2 === 0 ? 1 : 0.7)))}px` : '6px',
                       transition: 'height 0.15s ease-in-out'
                     }}
-                    className={`w-1.5 rounded-full ${simState === 'listening' ? 'bg-rose-400' : simState === 'speaking' ? 'bg-cyan-400' : 'bg-emerald-500/40'}`}
+                    className={`w-1.5 rounded-full ${simState === 'listening' ? 'bg-rose-500' : simState === 'speaking' ? 'bg-cyan-500' : 'bg-emerald-500/40'}`}
                   />
                 ))}
               </div>
@@ -201,33 +222,49 @@ export const Hero: React.FC = () => {
               <div className="space-y-2.5 font-mono text-xs">
                 <div className="text-[11px] text-slate-400 flex items-center justify-between">
                   <span>Citizen Form Automation</span>
-                  <span className="text-emerald-400 font-bold">Step {activeStep} of 3</span>
+                  <span className="text-emerald-500 font-bold">Step {activeStep} of 3</span>
                 </div>
 
-                <div className={`p-3 rounded-xl border transition ${activeStep === 1 ? 'border-amber-400 bg-amber-950/20 shadow-lg shadow-amber-500/10' : 'border-slate-800 bg-[#050914]'}`}>
-                  <div className="text-[10px] text-slate-500 uppercase">Field 1: Date of Birth</div>
-                  <div className="text-white font-bold">{activeStep === 1 && spokenText.includes('2000') ? '12/03/2000' : '15/08/1998'}</div>
+                <div
+                  className={`p-3 rounded-xl border transition ${
+                    activeStep === 1
+                      ? 'border-amber-400 bg-amber-500/10 shadow-lg shadow-amber-500/10'
+                      : isLight
+                      ? 'border-slate-200 bg-slate-50'
+                      : 'border-slate-800 bg-[#050914]'
+                  }`}
+                >
+                  <div className="text-[10px] text-slate-400 uppercase">Field 1: Date of Birth</div>
+                  <div className="font-bold">{activeStep === 1 && spokenText.includes('2000') ? '12/03/2000' : '15/08/1998'}</div>
                 </div>
 
-                <div className={`p-3 rounded-xl border transition ${activeStep === 2 ? 'border-amber-400 bg-amber-950/20 shadow-lg shadow-amber-500/10' : 'border-slate-800 bg-[#050914]'}`}>
-                  <div className="text-[10px] text-slate-500 uppercase">Field 2: Gender</div>
-                  <div className="text-slate-300 font-bold">{activeStep === 2 ? 'Pending Voice Choice...' : 'Male (ಪುರುಷ)'}</div>
+                <div
+                  className={`p-3 rounded-xl border transition ${
+                    activeStep === 2
+                      ? 'border-amber-400 bg-amber-500/10 shadow-lg shadow-amber-500/10'
+                      : isLight
+                      ? 'border-slate-200 bg-slate-50'
+                      : 'border-slate-800 bg-[#050914]'
+                  }`}
+                >
+                  <div className="text-[10px] text-slate-400 uppercase">Field 2: Gender</div>
+                  <div className="font-bold">{activeStep === 2 ? 'Pending Voice Choice...' : 'Male (ಪುರುಷ)'}</div>
                 </div>
               </div>
 
               {/* Interactive Speech Output */}
-              <div className="bg-[#050914] rounded-2xl p-4 border border-slate-800 space-y-2 text-xs font-mono">
+              <div className={`rounded-2xl p-4 border space-y-2 text-xs font-mono ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#050914] border-slate-800'}`}>
                 {spokenText ? (
-                  <div className="text-emerald-300">
-                    <span className="text-slate-500">Citizen:</span> "{spokenText}"
+                  <div className="text-emerald-600 dark:text-emerald-300">
+                    <span className="text-slate-400">Citizen:</span> "{spokenText}"
                   </div>
                 ) : (
-                  <div className="text-slate-500 italic">Click below to test conversational recovery...</div>
+                  <div className="text-slate-400 italic">Click below to test conversational recovery...</div>
                 )}
 
                 {assistantText && (
-                  <div className="text-cyan-300 bg-cyan-950/40 p-2.5 rounded-xl border border-cyan-800/40">
-                    <span className="text-cyan-400 font-bold">ALLY:</span> "{assistantText}"
+                  <div className="text-cyan-700 dark:text-cyan-300 bg-cyan-500/10 p-2.5 rounded-xl border border-cyan-500/20">
+                    <span className="text-cyan-600 dark:text-cyan-400 font-bold">ALLY:</span> "{assistantText}"
                   </div>
                 )}
               </div>
@@ -245,7 +282,9 @@ export const Hero: React.FC = () => {
 
                 <button
                   onClick={handleStopAudio}
-                  className="px-4 py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition"
+                  className={`px-4 py-3.5 rounded-xl border transition ${
+                    isLight ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700' : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
+                  }`}
                   title="Reset"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
