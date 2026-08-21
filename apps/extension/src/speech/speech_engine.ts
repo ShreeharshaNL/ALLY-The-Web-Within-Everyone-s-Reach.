@@ -7,7 +7,7 @@
 export class SpeechEngine {
   private static recognition: any = null;
   private static isListening: boolean = false;
-  private static isSpeaking: boolean = false;
+  public static isSpeaking: boolean = false;
   private static activeLanguage: 'en-IN' | 'kn-IN' | 'hi-IN' = 'en-IN';
   private static speechRate: number = 0.92; // Slightly calibrated pace for high clarity
   private static speechPitch: number = 1.0;
@@ -50,8 +50,11 @@ export class SpeechEngine {
     };
 
     this.recognition.onresult = (event: any) => {
-      // If Relay is speaking, ignore incoming mic audio to prevent self-triggering
-      if (this.isSpeaking) return;
+      // Barge-in: if Relay is speaking and the user starts talking, cancel TTS immediately
+      if (this.isSpeaking) {
+        this.stopSpeaking();
+        // Allow a brief moment for TTS cancellation to propagate before processing speech
+      }
 
       let currentInterim = '';
       for (let i = event.resultIndex; i < event.results.length; ++i) {
@@ -74,7 +77,7 @@ export class SpeechEngine {
         clearTimeout(this.silenceTimer);
       }
 
-      // Wait for 1.4 seconds of silence before finalizing the complete sentence
+      // Wait for 900ms of silence before finalizing — snappier than 1400ms
       this.silenceTimer = setTimeout(() => {
         const finalUtterance = (this.accumulatedTranscript + ' ' + currentInterim).trim();
         if (finalUtterance.length > 0) {
@@ -82,7 +85,7 @@ export class SpeechEngine {
           this.stopListening();
           onResult(finalUtterance, true);
         }
-      }, 1400);
+      }, 900);
     };
 
     this.recognition.onerror = (event: any) => {
@@ -99,7 +102,12 @@ export class SpeechEngine {
   }
 
   public static startListening() {
-    if (this.isSpeaking) return; // Do not start mic while assistant is speaking
+    // Always cancel any active TTS before opening the mic — guarantees barge-in works
+    // even when called right after an awaited speak() that left residual synthesis queued.
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    this.isSpeaking = false;
 
     if (this.recognition && !this.isListening) {
       try {

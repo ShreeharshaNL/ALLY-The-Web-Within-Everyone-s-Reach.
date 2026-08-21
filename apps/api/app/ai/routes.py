@@ -54,4 +54,4 @@ async def simplify_content(req: ExplainContentRequest):
     """
     Simplifies difficult webpage sections for low-literacy or cognitive accessibility.
     """
-    return await ai_service.explain_content(req.content, req.context, req.language)
+    return await ai_service.simplify_content(req.content, req.context, req.language)

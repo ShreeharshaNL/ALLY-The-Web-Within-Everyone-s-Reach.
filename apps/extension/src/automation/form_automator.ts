@@ -8,7 +8,7 @@
 import { TaskStep } from '@relay/shared-types';
 
 export class FormAutomator {
-  private static focusRingEl: HTMLElement | null = null;
+  private static currentHighlightedEl: HTMLElement | null = null;
 
   /**
    * Safe entrypoint to execute a single task step
@@ -188,36 +188,55 @@ export class FormAutomator {
   }
 
   /**
-   * Visual focus ring highlight
+   * Visual focus ring highlight — applied as inline styles directly on the target element.
+   * Saves original inline styles as data attributes so they can be restored on clear.
+   * Auto-removes after 2500 ms.
    */
-  public static highlightElement(el: HTMLElement, color: string = '#f59e0b') {
+  public static highlightElement(el: HTMLElement) {
+    // Clear any previous highlight first
+    this.clearHighlight();
+
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     el.focus();
 
-    if (!this.focusRingEl) {
-      this.focusRingEl = document.createElement('div');
-      this.focusRingEl.id = 'relay-focus-highlighter';
-      this.focusRingEl.style.position = 'absolute';
-      this.focusRingEl.style.pointerEvents = 'none';
-      this.focusRingEl.style.zIndex = '999998';
-      this.focusRingEl.style.transition = 'all 0.25s ease-in-out';
-      this.focusRingEl.style.borderRadius = '8px';
-      document.body.appendChild(this.focusRingEl);
-    }
+    // Persist original inline values so we can restore them
+    el.dataset.relayOrigBoxShadow = el.style.boxShadow;
+    el.dataset.relayOrigTransition = el.style.transition;
+    el.dataset.relayOrigOutline = el.style.outline;
+    el.dataset.relayOrigOutlineOffset = el.style.outlineOffset;
 
-    const rect = el.getBoundingClientRect();
-    this.focusRingEl.style.top = `${rect.top + window.scrollY - 4}px`;
-    this.focusRingEl.style.left = `${rect.left + window.scrollX - 4}px`;
-    this.focusRingEl.style.width = `${rect.width + 8}px`;
-    this.focusRingEl.style.height = `${rect.height + 8}px`;
-    this.focusRingEl.style.border = `4px solid ${color}`;
-    this.focusRingEl.style.boxShadow = `0 0 15px ${color}`;
-    this.focusRingEl.style.display = 'block';
+    // Apply highlight styles
+    el.style.transition = 'box-shadow 0.3s ease, outline 0.3s ease';
+    el.style.boxShadow = '0 0 0 4px #fbbf24, 0 0 12px rgba(251,191,36,0.4)';
+    el.style.outline = '2px solid #fbbf24';
+    el.style.outlineOffset = '2px';
+
+    this.currentHighlightedEl = el;
+
+    // Auto-remove after 2500 ms
+    setTimeout(() => {
+      if (this.currentHighlightedEl === el) {
+        this.clearHighlight();
+      }
+    }, 2500);
   }
 
   public static clearHighlight() {
-    if (this.focusRingEl) {
-      this.focusRingEl.style.display = 'none';
-    }
+    const el = this.currentHighlightedEl;
+    if (!el) return;
+
+    // Restore original inline styles
+    el.style.boxShadow = el.dataset.relayOrigBoxShadow ?? '';
+    el.style.transition = el.dataset.relayOrigTransition ?? '';
+    el.style.outline = el.dataset.relayOrigOutline ?? '';
+    el.style.outlineOffset = el.dataset.relayOrigOutlineOffset ?? '';
+
+    // Clean up data attributes
+    delete el.dataset.relayOrigBoxShadow;
+    delete el.dataset.relayOrigTransition;
+    delete el.dataset.relayOrigOutline;
+    delete el.dataset.relayOrigOutlineOffset;
+
+    this.currentHighlightedEl = null;
   }
 }

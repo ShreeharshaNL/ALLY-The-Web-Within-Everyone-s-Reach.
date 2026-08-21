@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAccessibility } from '../../context/AccessibilityContext';
 import { useAuth } from '../../context/AuthContext';
 import { DOMAnalyzer } from '@relay/extension/src/analyzer/dom_analyzer';
@@ -6,9 +6,95 @@ import { FormAutomator } from '@relay/extension/src/automation/form_automator';
 import { SpeechEngine } from '@relay/extension/src/speech/speech_engine';
 import { AccessibilityCompanion } from '@relay/extension/src/accessibility/companion';
 import { api } from '../../services/api';
-import { I18N, normalizeDate, normalizeIndianPhone, parseSpokenNumber, matchNavigationCommand, validateFieldInput } from '@relay/shared-utils';
-import { Mic, MicOff, Volume2, Sparkles, Check, ArrowRight, Shield, Globe, Eye, X, AlertTriangle, RotateCcw } from 'lucide-react';
+import {
+  I18N,
+  normalizeDate,
+  normalizeIndianPhone,
+  parseSpokenNumber,
+  matchNavigationCommand,
+  validateFieldInput,
+} from '@relay/shared-utils';
+import {
+  Mic, MicOff, Volume2, Sparkles, Check, ArrowRight,
+  Shield, Globe, Eye, X, AlertTriangle, RotateCcw,
+} from 'lucide-react';
 import { PageAnalysisResult, TaskPlan, TaskStep } from '@relay/shared-types';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Helpers
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Returns true if a form element already has a meaningful value. */
+function elementIsAlreadyFilled(elementId: string): boolean {
+  const el = document.querySelector<HTMLElement>(`[data-relay-id="${elementId}"]`);
+  if (!el) return false;
+  if (el instanceof HTMLInputElement) {
+    if (el.type === 'checkbox') return el.checked;
+    if (el.type === 'radio') {
+      const group = document.querySelectorAll<HTMLInputElement>(`input[name="${el.name}"]`);
+      return Array.from(group).some(r => r.checked);
+    }
+    return el.value.trim().length > 0;
+  }
+  if (el instanceof HTMLSelectElement) return el.value !== '' && el.value !== undefined;
+  if (el instanceof HTMLTextAreaElement) return el.value.trim().length > 0;
+  return false;
+}
+
+/** Attempts a navigation action described by voice (back, forward, submit, click). */
+function tryPageNavigation(utterance: string): boolean {
+  const lower = utterance.toLowerCase();
+
+  // Submit / confirm
+  if (/\b(submit|send|apply|ಸಲ್ಲಿಸಿ|submit\s*application)\b/.test(lower)) {
+    const btn =
+      document.getElementById('btn_submit_citizen_application') ||
+      document.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (btn) { btn.click(); return true; }
+  }
+
+  // Go back
+  if (/\b(go\s*back|back|previous\s*page|ಹಿಂದೆ|ಹಿಂದಿನ)\b/.test(lower)) {
+    window.history.back();
+    return true;
+  }
+
+  // Go forward
+  if (/\b(go\s*forward|forward|next\s*page|ಮುಂದೆ)\b/.test(lower)) {
+    window.history.forward();
+    return true;
+  }
+
+  // Scroll up / down
+  if (/\b(scroll\s*up|ಮೇಲೆ\s*ಸ್ಕ್ರಾಲ್)\b/.test(lower)) {
+    window.scrollBy({ top: -300, behavior: 'smooth' });
+    return true;
+  }
+  if (/\b(scroll\s*down|ಕೆಳಗೆ\s*ಸ್ಕ್ರಾಲ್)\b/.test(lower)) {
+    window.scrollBy({ top: 300, behavior: 'smooth' });
+    return true;
+  }
+
+  // Click any visible button/link by text content
+  const clickMatch = lower.match(/\bclick\s+(?:on\s+)?(.+)$/) ||
+                     lower.match(/\bpress\s+(?:the\s+)?(.+?)(?:\s+button)?$/);
+  if (clickMatch) {
+    const target = clickMatch[1].trim();
+    const allClickable = document.querySelectorAll<HTMLElement>('button, a, [role="button"]');
+    for (const el of Array.from(allClickable)) {
+      if (el.innerText && el.innerText.toLowerCase().includes(target)) {
+        el.click();
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Component
+// ─────────────────────────────────────────────────────────────────────────────
 
 export const DemoRelayAssistant: React.FC = () => {
   const { profile } = useAuth();
@@ -18,7 +104,10 @@ export const DemoRelayAssistant: React.FC = () => {
 
   const [isOpen, setIsOpen] = useState(true);
   const [isListening, setIsListening] = useState(false);
-  const [statusMessage, setStatusMessage] = useState('ALLY Assistant ready. Press Alt+R or click mic.');
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [statusMessage, setStatusMessage] = useState(
+    'ALLY Assistant ready. Press Alt+R or click mic.'
+  );
   const [userTranscript, setUserTranscript] = useState('');
   const [analysis, setAnalysis] = useState<PageAnalysisResult | null>(null);
   const [taskPlan, setTaskPlan] = useState<TaskPlan | null>(null);
@@ -26,19 +115,77 @@ export const DemoRelayAssistant: React.FC = () => {
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [simplifiedText, setSimplifiedText] = useState<string | null>(null);
 
-  // Initialize speech recognition & shortcuts
+  // Use refs so closures always see the latest values
+  const taskPlanRef = useRef<TaskPlan | null>(null);
+  const currentStepIndexRef = useRef<number>(0);
+  const showConfirmRef = useRef<boolean>(false);
+  const analysisRef = useRef<PageAnalysisResult | null>(null);
+  const isOpenRef = useRef<boolean>(true);
+
+  taskPlanRef.current = taskPlan;
+  currentStepIndexRef.current = currentStepIndex;
+  showConfirmRef.current = showConfirmModal;
+  analysisRef.current = analysis;
+  isOpenRef.current = isOpen;
+
+  // ── TEARDOWN on close ──────────────────────────────────────────────────────
+  const closeAssistant = useCallback(() => {
+    SpeechEngine.stopSpeaking();
+    SpeechEngine.stopListening();
+    FormAutomator.clearHighlight();
+    setIsOpen(false);
+    setIsListening(false);
+    setIsSpeaking(false);
+    setTaskPlan(null);
+    setCurrentStepIndex(0);
+    setShowConfirmModal(false);
+  }, []);
+
+  // ── OPEN / GREET ───────────────────────────────────────────────────────────
+  const runAnalysisAndGreet = useCallback(async () => {
+    setStatusMessage(I18N[language]?.analyzing || 'Analyzing page…');
+    const result = DOMAnalyzer.analyzePage();
+    setAnalysis(result);
+
+    const greet = isKannada
+      ? `ನಮಸ್ಕಾರ! ನಾನು ಅಲೈ. ಈ ಪುಟದಲ್ಲಿ ${result.interactiveCount} ನಮೂನೆ ಕ್ಷೇತ್ರಗಳನ್ನು ಕಂಡುಕೊಂಡಿದ್ದೇನೆ. ಫಾರ್ಮ್ ಭರ್ತಿ ಮಾಡಲು "ಫಾರ್ಮ್ ಭರ್ತಿ" ಎನ್ನಿ.`
+      : `Hello! I'm ALLY. I found ${result.interactiveCount} form fields on this page. Say "fill form" to get started, or ask me anything.`;
+
+    setStatusMessage(result.summary);
+    setIsSpeaking(true);
+    await SpeechEngine.speak(greet, language);
+    setIsSpeaking(false);
+
+    // Auto-start listening after greeting
+    setTimeout(() => {
+      if (isOpenRef.current) SpeechEngine.startListening();
+    }, 300);
+  }, [isKannada, language]);
+
+  // ── BARGE-IN: stop speaking when user starts talking ──────────────────────
+  // We hook into the STT onresult to cancel TTS immediately
+  const handleBargeIn = useCallback(() => {
+    if (SpeechEngine['isSpeaking']) {
+      SpeechEngine.stopSpeaking();
+      setIsSpeaking(false);
+    }
+  }, []);
+
+  // ── INIT STT ──────────────────────────────────────────────────────────────
   useEffect(() => {
     SpeechEngine.setLanguage(language);
     SpeechEngine.setRate(preferences.voiceSpeed || 0.92);
 
     SpeechEngine.initSTT(
       (transcript, isFinal) => {
+        // Barge-in: if assistant is speaking and user speaks, cut it off
+        handleBargeIn();
         setUserTranscript(transcript);
         if (isFinal) {
           handleUserUtterance(transcript);
         }
       },
-      (err) => {
+      (_err) => {
         setIsListening(false);
       },
       (listening) => setIsListening(listening)
@@ -47,8 +194,12 @@ export const DemoRelayAssistant: React.FC = () => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.altKey && (e.key === 'r' || e.key === 'R')) {
         e.preventDefault();
-        setIsOpen(prev => !prev);
-        if (!isOpen) runAnalysisAndGreet();
+        if (isOpenRef.current) {
+          closeAssistant();
+        } else {
+          setIsOpen(true);
+          runAnalysisAndGreet();
+        }
       } else if (e.altKey && (e.key === 'v' || e.key === 'V')) {
         e.preventDefault();
         toggleVoice();
@@ -56,22 +207,13 @@ export const DemoRelayAssistant: React.FC = () => {
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [language, analysis, taskPlan, currentStepIndex, isOpen, preferences]);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [language, preferences.voiceSpeed]);
 
-  const runAnalysisAndGreet = async () => {
-    setStatusMessage(I18N[language].analyzing);
-    const result = DOMAnalyzer.analyzePage();
-    setAnalysis(result);
-
-    const greet = isKannada
-      ? `ನಮಸ್ಕಾರ! ನಾನು ಅಲೈ (ALLY). ಈ ಪುಟದಲ್ಲಿ ${result.interactiveCount} ನಮೂನೆ ಕ್ಷೇತ್ರಗಳನ್ನು ಕಂಡುಕೊಂಡಿದ್ದೇನೆ. ನಾನು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?`
-      : `Hello! I'm ALLY. I found ${result.interactiveCount} form fields on this page. What would you like to do?`;
-    
-    setStatusMessage(result.summary);
-    await SpeechEngine.speak(greet, language);
-  };
-
+  // ── VOICE TOGGLE ──────────────────────────────────────────────────────────
   const toggleVoice = () => {
     if (isListening) {
       SpeechEngine.stopListening();
@@ -80,24 +222,37 @@ export const DemoRelayAssistant: React.FC = () => {
     }
   };
 
+  // ── MAIN UTTERANCE HANDLER ────────────────────────────────────────────────
   const handleUserUtterance = async (utterance: string) => {
-    const cleanUtterance = utterance.trim();
-    if (!cleanUtterance) return;
-    setStatusMessage(`Heard: "${cleanUtterance}"`);
+    const clean = utterance.trim();
+    if (!clean) return;
+    setStatusMessage(`Heard: "${clean}"`);
+    setUserTranscript('');
 
-    // 1. Check for NAVIGATION / CORRECTION / WRONG INPUT commands (e.g. "Wrong input", "Go back to date of birth")
-    if (taskPlan && taskPlan.steps.length > 0) {
-      const nav = matchNavigationCommand(cleanUtterance, taskPlan.steps, currentStepIndex);
+    // 1. NAVIGATION commands (go back, submit, scroll, click button…)
+    const navigated = tryPageNavigation(clean);
+    if (navigated) {
+      const ack = isKannada ? 'ಮಾಡಲಾಗಿದೆ.' : 'Done.';
+      setStatusMessage(ack);
+      setIsSpeaking(true);
+      await SpeechEngine.speak(ack, language);
+      setIsSpeaking(false);
+      setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 300);
+      return;
+    }
+
+    // 2. In-task navigation (e.g. "go back to name", "wrong input")
+    const plan = taskPlanRef.current;
+    const stepIdx = currentStepIndexRef.current;
+    if (plan && plan.steps.length > 0) {
+      const nav = matchNavigationCommand(clean, plan.steps, stepIdx);
       if (nav.isNavigation) {
-        let targetIdx = nav.targetStepIndex ?? currentStepIndex;
-
-        // If retrying current or jumping back
-        const targetStep = taskPlan.steps[targetIdx];
+        const targetIdx = nav.targetStepIndex ?? stepIdx;
+        const targetStep = plan.steps[targetIdx];
         if (targetStep) {
           setCurrentStepIndex(targetIdx);
           setShowConfirmModal(false);
 
-          // Clear value in DOM element if retrying
           if (targetStep.elementId) {
             const el = document.querySelector<HTMLElement>(`[data-relay-id="${targetStep.elementId}"]`);
             if (el) {
@@ -114,83 +269,158 @@ export const DemoRelayAssistant: React.FC = () => {
           const promptText = isKannada
             ? targetStep.kannadaPrompt || `ದಯವಿಟ್ಟು ನಿಮ್ಮ ${targetStep.elementLabel} ತಿಳಿಸಿ.`
             : targetStep.questionPrompt || `Please provide your ${targetStep.elementLabel}.`;
-
           const feedback = isKannada
             ? `${nav.messageKn || `${targetStep.elementLabel} ಗೆ ಹಿಂತಿರುಗಲಾಗುತ್ತಿದೆ.`} ${promptText}`
             : `${nav.message || `Going back to ${targetStep.elementLabel}.`} ${promptText}`;
 
           setStatusMessage(feedback);
+          setIsSpeaking(true);
           await SpeechEngine.speak(feedback, language);
-          setTimeout(() => SpeechEngine.startListening(), 400);
+          setIsSpeaking(false);
+          setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 300);
           return;
         }
       }
     }
 
-    // 2. If awaiting submission confirmation
-    if (showConfirmModal) {
-      const lower = cleanUtterance.toLowerCase();
-      if (lower.includes('yes') || lower.includes('submit') || lower.includes('ಸಲ್ಲಿಸಿ') || lower.includes('ಹೌದು') || lower.includes('confirm')) {
+    // 3. Submission confirmation dialogue
+    if (showConfirmRef.current) {
+      const lower = clean.toLowerCase();
+      if (/\b(yes|submit|ಸಲ್ಲಿಸಿ|ಹೌದು|confirm|ok|okay|proceed)\b/.test(lower)) {
         await executeFinalSubmission();
-      } else if (lower.includes('no') || lower.includes('cancel') || lower.includes('ಬೇಡ') || lower.includes('ನಿಲ್ಲಿಸಿ')) {
+      } else if (/\b(no|cancel|ಬೇಡ|ನಿಲ್ಲಿಸಿ|stop)\b/.test(lower)) {
         setShowConfirmModal(false);
-        const cancelMsg = isKannada ? 'ಸಲ್ಲಿಕೆಯನ್ನು ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ.' : 'Submission cancelled upon your request.';
+        const cancelMsg = isKannada
+          ? 'ಸಲ್ಲಿಕೆಯನ್ನು ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ.'
+          : 'Submission cancelled. I will keep listening.';
         setStatusMessage(cancelMsg);
+        setIsSpeaking(true);
         await SpeechEngine.speak(cancelMsg, language);
+        setIsSpeaking(false);
+        setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 300);
       }
       return;
     }
 
-    // 3. If currently guiding a field answer
-    if (taskPlan && currentStepIndex < taskPlan.steps.length) {
-      const step = taskPlan.steps[currentStepIndex];
+    // 4. Active task step: process field answer
+    if (plan && stepIdx < plan.steps.length) {
+      const step = plan.steps[stepIdx];
       if (step && step.action !== 'confirm_submit') {
-        await processFieldAnswer(cleanUtterance, step);
+        await processFieldAnswer(clean, step);
         return;
       }
     }
 
-    // 4. General Intent Understanding
+    // 5. General intent understanding
     try {
-      const data = await api.ai.understandIntent(cleanUtterance, language, {
+      const data = await api.ai.understandIntent(clean, language, {
         title: document.title,
-        url: window.location.href
+        url: window.location.href,
       });
 
       if (data.intent === 'switch_language') {
         toggleLanguage();
+        setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 800);
+
       } else if (data.intent === 'fill_form') {
         await startFormAutomationFlow();
+
       } else if (data.intent === 'read_page') {
-        if (analysis) AccessibilityCompanion.readPage(analysis, language);
+        const a = analysisRef.current || DOMAnalyzer.analyzePage();
+        setAnalysis(a);
+        setIsSpeaking(true);
+        AccessibilityCompanion.readPage(a, language);
+        setIsSpeaking(false);
+        setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 300);
+
       } else if (data.intent === 'read_headings') {
-        if (analysis) AccessibilityCompanion.readHeadings(analysis.headings, language);
+        const a = analysisRef.current || DOMAnalyzer.analyzePage();
+        setAnalysis(a);
+        setIsSpeaking(true);
+        AccessibilityCompanion.readHeadings(a.headings, language);
+        setIsSpeaking(false);
+        setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 300);
+
       } else if (data.intent === 'explain_page') {
-        handleExplainPage();
+        await handleExplainPage();
+
+      } else if (data.intent === 'stop' || data.intent === 'close') {
+        closeAssistant();
+
+      } else if (data.intent === 'high_contrast') {
+        toggleHighContrast();
+        const msg = isKannada ? 'ಹೈ ಕಾಂಟ್ರಾಸ್ಟ್ ಬದಲಾಯಿಸಲಾಗಿದೆ.' : 'High contrast toggled.';
+        setIsSpeaking(true);
+        await SpeechEngine.speak(msg, language);
+        setIsSpeaking(false);
+        setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 300);
+
+      } else if (data.intent === 'navigate_back') {
+        window.history.back();
+        const msg = isKannada ? 'ಹಿಂದಿನ ಪುಟಕ್ಕೆ ಹೋಗುತ್ತಿದ್ದೇನೆ.' : 'Going back.';
+        setIsSpeaking(true);
+        await SpeechEngine.speak(msg, language);
+        setIsSpeaking(false);
+
+      } else if (data.intent === 'navigate_submit') {
+        const btn =
+          document.getElementById('btn_submit_citizen_application') ||
+          document.querySelector<HTMLButtonElement>('button[type="submit"]');
+        if (btn) {
+          const msg = isKannada ? 'ಫಾರ್ಮ್ ಸಲ್ಲಿಸಲಾಗುತ್ತಿದೆ...' : 'Submitting the form…';
+          setIsSpeaking(true);
+          await SpeechEngine.speak(msg, language);
+          setIsSpeaking(false);
+          btn.click();
+        }
+
       } else {
-        const resp = isKannada && data.speechResponseKannada ? data.speechResponseKannada : data.speechResponse;
+        // Free-form / unknown: still give spoken response and keep listening
+        const resp = (isKannada && data.speechResponseKannada)
+          ? data.speechResponseKannada
+          : data.speechResponse;
         setStatusMessage(resp);
+        setIsSpeaking(true);
         await SpeechEngine.speak(resp, language);
+        setIsSpeaking(false);
+        setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 300);
       }
-    } catch (e) {
-      if (cleanUtterance.toLowerCase().includes('fill') || cleanUtterance.toLowerCase().includes('ಭರ್ತಿ')) {
+    } catch (_e) {
+      // Fallback pattern matching when API fails
+      const lower = clean.toLowerCase();
+      if (lower.includes('fill') || lower.includes('ಭರ್ತಿ')) {
         await startFormAutomationFlow();
+      } else if (lower.includes('read') || lower.includes('ಓದು')) {
+        const a = analysisRef.current || DOMAnalyzer.analyzePage();
+        setAnalysis(a);
+        AccessibilityCompanion.readPage(a, language);
+        setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 300);
+      } else if (lower.includes('explain') || lower.includes('ವಿವರಿಸಿ')) {
+        await handleExplainPage();
+      } else if (lower.includes('back') || lower.includes('ಹಿಂದೆ')) {
+        window.history.back();
+      } else if (lower.includes('submit') || lower.includes('ಸಲ್ಲಿಸಿ')) {
+        const btn = document.getElementById('btn_submit_citizen_application') ||
+                    document.querySelector<HTMLButtonElement>('button[type="submit"]');
+        if (btn) btn.click();
+      } else {
+        // Re-listen anyway so the user isn't left hanging
+        setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 300);
       }
     }
   };
 
+  // ── FORM AUTOMATION ────────────────────────────────────────────────────────
   const startFormAutomationFlow = async () => {
-    let currentAnalysis = analysis;
-    if (!currentAnalysis) {
-      currentAnalysis = DOMAnalyzer.analyzePage();
-      setAnalysis(currentAnalysis);
-    }
+    // Always re-scan the live DOM so we pick up any manual changes
+    const freshAnalysis = DOMAnalyzer.analyzePage();
+    setAnalysis(freshAnalysis);
 
     try {
       const planData = await api.ai.createTaskPlan(
         'Complete Citizen Service Application',
         window.location.href,
-        currentAnalysis.elements,
+        freshAnalysis.elements,
         profile || {},
         language
       );
@@ -198,48 +428,77 @@ export const DemoRelayAssistant: React.FC = () => {
       setTaskPlan(planData.taskPlan);
       setCurrentStepIndex(0);
 
-      const announce = isKannada && planData.speechAnnouncementKannada ? planData.speechAnnouncementKannada : planData.speechAnnouncement;
+      const announce = (isKannada && planData.speechAnnouncementKannada)
+        ? planData.speechAnnouncementKannada
+        : planData.speechAnnouncement;
+
       setStatusMessage(announce);
+      setIsSpeaking(true);
       await SpeechEngine.speak(announce, language);
+      setIsSpeaking(false);
 
       executeTaskStep(planData.taskPlan, 0);
     } catch (e) {
       console.error('Plan creation failed', e);
+      const errMsg = isKannada
+        ? 'ಯೋಜನೆ ರಚಿಸಲು ವಿಫಲವಾಗಿದೆ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.'
+        : 'Could not create a form plan. Please try again.';
+      setStatusMessage(errMsg);
+      setIsSpeaking(true);
+      await SpeechEngine.speak(errMsg, language);
+      setIsSpeaking(false);
+      setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 300);
     }
   };
 
   const executeTaskStep = async (plan: TaskPlan, index: number) => {
+    if (!isOpenRef.current) return; // assistant was closed mid-flow
     if (index >= plan.steps.length) return;
 
     setCurrentStepIndex(index);
     const step = plan.steps[index];
 
-    // If auto-fillable from profile and user hasn't asked to re-answer
-    if (step.value && step.action !== 'confirm_submit' && step.status !== 'active') {
-      setStatusMessage(`Filling ${step.elementLabel} from saved profile...`);
-      await FormAutomator.executeStep(step);
-      const ack = isKannada ? `${step.elementLabel} ಭರ್ತಿ ಮಾಡಲಾಗಿದೆ.` : `${step.elementLabel} filled from profile.`;
-      setStatusMessage(ack);
-      await SpeechEngine.speak(ack, language);
+    // ── Re-scan DOM to see if the user already filled this field manually ──
+    if (step.elementId && elementIsAlreadyFilled(step.elementId)) {
+      const skipMsg = isKannada
+        ? `${step.elementLabel} ಈಗಾಗಲೇ ಭರ್ತಿ ಮಾಡಲಾಗಿದೆ. ಮುಂದಿನ ಕ್ಷೇತ್ರಕ್ಕೆ ಹೋಗುತ್ತಿದ್ದೇನೆ.`
+        : `${step.elementLabel} is already filled. Moving to the next field.`;
+      setStatusMessage(skipMsg);
+      setIsSpeaking(true);
+      await SpeechEngine.speak(skipMsg, language);
+      setIsSpeaking(false);
+      setTimeout(() => executeTaskStep(plan, index + 1), 600);
+      return;
+    }
 
-      setTimeout(() => {
-        executeTaskStep(plan, index + 1);
-      }, 900);
+    // Auto-fill from profile if value known
+    if (step.value && step.action !== 'confirm_submit' && step.status !== 'active') {
+      const fillMsg = isKannada
+        ? `${step.elementLabel} ಪ್ರೊಫೈಲ್‌ನಿಂದ ಭರ್ತಿ ಮಾಡಲಾಗಿದೆ.`
+        : `${step.elementLabel} filled from profile.`;
+      setStatusMessage(fillMsg);
+      await FormAutomator.executeStep(step);
+      setIsSpeaking(true);
+      await SpeechEngine.speak(fillMsg, language);
+      setIsSpeaking(false);
+      setTimeout(() => executeTaskStep(plan, index + 1), 700);
       return;
     }
 
     // Confirmation step
     if (step.action === 'confirm_submit') {
       setShowConfirmModal(true);
-      const q = isKannada ? step.kannadaPrompt || step.questionPrompt! : step.questionPrompt!;
+      const q = isKannada ? (step.kannadaPrompt || step.questionPrompt!) : step.questionPrompt!;
       setStatusMessage(q);
+      setIsSpeaking(true);
       await SpeechEngine.speak(q, language);
-      setTimeout(() => SpeechEngine.startListening(), 400);
+      setIsSpeaking(false);
+      setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 300);
       return;
     }
 
-    // Ask user for field
-    const prompt = isKannada ? step.kannadaPrompt || step.questionPrompt! : step.questionPrompt!;
+    // Ask user for this field
+    const prompt = isKannada ? (step.kannadaPrompt || step.questionPrompt!) : step.questionPrompt!;
     setStatusMessage(`Step ${index + 1}/${plan.steps.length}: ${prompt}`);
 
     if (step.elementId) {
@@ -250,28 +509,31 @@ export const DemoRelayAssistant: React.FC = () => {
       }
     }
 
+    setIsSpeaking(true);
     await SpeechEngine.speak(prompt, language);
-    setTimeout(() => SpeechEngine.startListening(), 400);
+    setIsSpeaking(false);
+    setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 300);
   };
 
   const processFieldAnswer = async (utterance: string, step: TaskStep) => {
-    if (!taskPlan) return;
+    const plan = taskPlanRef.current;
+    if (!plan) return;
 
-    // Field validation check
     const validation = validateFieldInput(utterance, step);
     if (!validation.valid) {
       const errPrompt = isKannada
-        ? validation.errorMsgKn || 'ನೀವು ನೀಡಿದ ಮಾಹಿತಿ ಸರಿಯಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೊಮ್ಮೆ ಹೇಳಿ.'
-        : validation.errorMsg || 'The input was not recognized. Please say your answer again.';
-      
+        ? (validation.errorMsgKn || 'ನೀವು ನೀಡಿದ ಮಾಹಿತಿ ಸರಿಯಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೊಮ್ಮೆ ಹೇಳಿ.')
+        : (validation.errorMsg || 'The input was not recognized. Please say your answer again.');
+
       setStatusMessage(`⚠️ ${errPrompt}`);
       if (step.elementId) {
         const el = document.querySelector<HTMLElement>(`[data-relay-id="${step.elementId}"]`);
         if (el) FormAutomator.highlightElement(el);
       }
-
+      setIsSpeaking(true);
       await SpeechEngine.speak(errPrompt, language);
-      setTimeout(() => SpeechEngine.startListening(), 400);
+      setIsSpeaking(false);
+      setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 300);
       return;
     }
 
@@ -282,21 +544,25 @@ export const DemoRelayAssistant: React.FC = () => {
     const confirmation = isKannada
       ? `${step.elementLabel} ದಾಖಲಿಸಲಾಗಿದೆ.`
       : `${step.elementLabel} set to "${validation.formattedValue}".`;
-    
-    setStatusMessage(confirmation);
-    await SpeechEngine.speak(confirmation, language);
 
-    const nextIdx = currentStepIndex + 1;
-    setTimeout(() => {
-      executeTaskStep(taskPlan, nextIdx);
-    }, 800);
+    setStatusMessage(confirmation);
+    setIsSpeaking(true);
+    await SpeechEngine.speak(confirmation, language);
+    setIsSpeaking(false);
+
+    const nextIdx = currentStepIndexRef.current + 1;
+    setTimeout(() => executeTaskStep(plan, nextIdx), 600);
   };
 
   const executeFinalSubmission = async () => {
     setShowConfirmModal(false);
-    const subMsg = isKannada ? 'ನಿಮ್ಮ ಪರವಾಗಿ ಅರ್ಜಿಯನ್ನು ಸಲ್ಲಿಸಲಾಗುತ್ತಿದೆ...' : 'Submitting your application with your explicit consent...';
+    const subMsg = isKannada
+      ? 'ನಿಮ್ಮ ಪರವಾಗಿ ಅರ್ಜಿಯನ್ನು ಸಲ್ಲಿಸಲಾಗುತ್ತಿದೆ...'
+      : 'Submitting your application with your explicit consent…';
     setStatusMessage(subMsg);
+    setIsSpeaking(true);
     await SpeechEngine.speak(subMsg, language);
+    setIsSpeaking(false);
 
     const submitBtn = document.getElementById('btn_submit_citizen_application');
     if (submitBtn) submitBtn.click();
@@ -309,29 +575,37 @@ export const DemoRelayAssistant: React.FC = () => {
         pageTitle: document.title,
         goal: 'Income Certificate Application',
         status: 'completed',
-        summary: 'Form completed and submitted after explicit user confirmation.'
+        summary: 'Form completed and submitted after explicit user confirmation.',
       });
-    } catch (e) {}
+    } catch (_e) {}
   };
 
   const handleExplainPage = async () => {
     const textSample = document.body.innerText.slice(0, 600);
     try {
       const data = await api.ai.explain(textSample, language);
-      const expl = isKannada && data.explanationKannada ? data.explanationKannada : data.simplified;
+      const expl = (isKannada && data.explanationKannada) ? data.explanationKannada : data.simplified;
       setSimplifiedText(expl);
       setStatusMessage(expl);
+      setIsSpeaking(true);
       await SpeechEngine.speak(expl, language);
-    } catch (e) {}
+      setIsSpeaking(false);
+    } catch (_e) {}
+    setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 300);
   };
 
+  // ── RENDER ─────────────────────────────────────────────────────────────────
   return (
     <>
-      {/* Floating Action Trigger Button */}
+      {/* Floating trigger button */}
       <button
         onClick={() => {
-          setIsOpen(!isOpen);
-          if (!isOpen) runAnalysisAndGreet();
+          if (isOpen) {
+            closeAssistant();
+          } else {
+            setIsOpen(true);
+            runAnalysisAndGreet();
+          }
         }}
         className="fixed bottom-6 right-6 z-50 bg-gradient-to-tr from-emerald-700 to-teal-600 text-white rounded-full px-5 py-3 shadow-2xl flex items-center gap-3 font-bold text-sm border-2 border-white/30 hover:scale-105 transition"
         aria-label="Toggle ALLY Accessibility Assistant"
@@ -341,7 +615,7 @@ export const DemoRelayAssistant: React.FC = () => {
         <kbd className="bg-white/20 px-2 py-0.5 rounded text-[11px] font-mono">Alt+R</kbd>
       </button>
 
-      {/* Floating Assistant Control Dock */}
+      {/* Assistant panel */}
       {isOpen && (
         <aside
           role="region"
@@ -369,22 +643,36 @@ export const DemoRelayAssistant: React.FC = () => {
               >
                 {isKannada ? 'ಕನ್ನಡ' : 'EN'}
               </button>
+              {/* ✕ now fully stops voice before closing */}
               <button
-                onClick={() => setIsOpen(false)}
+                onClick={closeAssistant}
                 className="p-1 text-slate-400 hover:text-slate-600 text-lg font-bold"
+                aria-label="Close ALLY Assistant"
               >
                 ✕
               </button>
             </div>
           </div>
 
-          {/* Status Box with live transcript */}
+          {/* Status / live transcript */}
           <div className={`p-4 rounded-2xl border text-xs leading-relaxed transition ${
-            isListening ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'
+            isListening ? 'bg-amber-50 border-amber-300' :
+            isSpeaking ? 'bg-sky-50 border-sky-200' :
+            'bg-slate-50 border-slate-200'
           }`}>
             <div className="font-bold mb-1 flex items-center gap-1.5 text-slate-900">
-              <span className={`w-2.5 h-2.5 rounded-full ${isListening ? 'bg-rose-500 animate-ping' : 'bg-emerald-500'}`} />
-              <span>{isListening ? (isKannada ? 'ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದ್ದೇನೆ... (ಮಾತನಾಡಿ)' : 'Listening... (Speak naturally)') : '📢 Assistant Status'}</span>
+              <span className={`w-2.5 h-2.5 rounded-full ${
+                isListening ? 'bg-rose-500 animate-ping' :
+                isSpeaking ? 'bg-sky-500 animate-pulse' :
+                'bg-emerald-500'
+              }`} />
+              <span>
+                {isListening
+                  ? (isKannada ? 'ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದ್ದೇನೆ... (ಮಾತನಾಡಿ)' : 'Listening… (speak naturally or interrupt me)')
+                  : isSpeaking
+                  ? (isKannada ? 'ಮಾತನಾಡುತ್ತಿದ್ದೇನೆ...' : 'Speaking… (interrupt me anytime)')
+                  : '📢 Assistant Status'}
+              </span>
             </div>
             <p className="text-slate-700 font-medium">{statusMessage}</p>
             {userTranscript && (
@@ -392,7 +680,7 @@ export const DemoRelayAssistant: React.FC = () => {
             )}
           </div>
 
-          {/* Core Action Buttons */}
+          {/* Core action buttons */}
           <div className="grid grid-cols-2 gap-2">
             <button
               onClick={toggleVoice}
@@ -401,7 +689,11 @@ export const DemoRelayAssistant: React.FC = () => {
               }`}
             >
               {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-              <span>{isListening ? (isKannada ? 'ಧ್ವನಿ ನಿಲ್ಲಿಸಿ' : 'Stop Listening') : (isKannada ? 'ಧ್ವನಿ ಪ್ರಾರಂಭಿಸಿ' : 'Start Voice Assistant')}</span>
+              <span>
+                {isListening
+                  ? (isKannada ? 'ಧ್ವನಿ ನಿಲ್ಲಿಸಿ' : 'Stop Listening')
+                  : (isKannada ? 'ಧ್ವನಿ ಪ್ರಾರಂಭಿಸಿ' : 'Start Listening')}
+              </span>
             </button>
 
             <button
@@ -413,7 +705,11 @@ export const DemoRelayAssistant: React.FC = () => {
             </button>
 
             <button
-              onClick={() => analysis && AccessibilityCompanion.readPage(analysis, language)}
+              onClick={() => {
+                const a = analysis || DOMAnalyzer.analyzePage();
+                setAnalysis(a);
+                AccessibilityCompanion.readPage(a, language);
+              }}
               className="py-2.5 px-3 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-700 text-xs font-bold transition flex items-center justify-center gap-1.5"
             >
               <span>🔊</span>
@@ -435,27 +731,50 @@ export const DemoRelayAssistant: React.FC = () => {
               <span>👁️</span>
               <span>{preferences.highContrast ? 'Contrast ON' : 'High Contrast'}</span>
             </button>
+
+            {/* Navigation shortcuts */}
+            <button
+              onClick={() => window.history.back()}
+              className="py-2.5 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold transition flex items-center justify-center gap-1.5"
+            >
+              <span>⬅️</span>
+              <span>{isKannada ? 'ಹಿಂದೆ ಹೋಗಿ' : 'Go Back'}</span>
+            </button>
+
+            <button
+              onClick={() => {
+                const btn = document.getElementById('btn_submit_citizen_application') ||
+                            document.querySelector<HTMLButtonElement>('button[type="submit"]');
+                if (btn) btn.click();
+              }}
+              className="py-2.5 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold transition flex items-center justify-center gap-1.5"
+            >
+              <span>✅</span>
+              <span>{isKannada ? 'ಫಾರ್ಮ್ ಸಲ್ಲಿಸಿ' : 'Submit Form'}</span>
+            </button>
           </div>
 
-          {/* Voice Correction Tips */}
+          {/* Voice tips */}
           <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-[11px] text-slate-500 space-y-1">
-            <span className="font-bold text-slate-700 block">🗣️ Say anytime to fix or change:</span>
+            <span className="font-bold text-slate-700 block">🗣️ You can say at any time:</span>
             <ul className="list-disc list-inside space-y-0.5 text-slate-600">
-              <li>"Wrong input" / "Clear and try again"</li>
-              <li>"Go back to Date of Birth" / "Change Name"</li>
-              <li>"Go to mobile number" / "Previous field"</li>
+              <li>"Fill form" / "ಫಾರ್ಮ್ ಭರ್ತಿ ಮಾಡಿ"</li>
+              <li>"Go back" / "Submit" / "Read page"</li>
+              <li>"Wrong input" / "Go back to Mobile Number"</li>
+              <li>"Explain this page" / "Switch to Kannada"</li>
+              <li>Interrupt me while I'm speaking — I'll stop and listen</li>
             </ul>
           </div>
 
-          {/* Simplified Box if active */}
+          {/* Simplified explanation */}
           {simplifiedText && (
             <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-900 space-y-1">
-              <strong className="block font-bold">💡 Simplified Plain Language:</strong>
+              <strong className="block font-bold">💡 Simplified:</strong>
               <p>{simplifiedText}</p>
             </div>
           )}
 
-          {/* Explicit User Confirmation Guard */}
+          {/* Submission confirmation guard */}
           {showConfirmModal && (
             <div className="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 text-rose-900 text-xs space-y-2">
               <div className="font-extrabold flex items-center gap-1.5 text-sm text-rose-800">
@@ -465,7 +784,7 @@ export const DemoRelayAssistant: React.FC = () => {
               <p className="text-[11px] text-rose-700 leading-relaxed">
                 {isKannada
                   ? 'ಎಲ್ಲಾ ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ಒಪ್ಪಿಗೆಯ ನಂತರವೇ ಫಾರ್ಮ್ ಸಲ್ಲಿಸಲಾಗುತ್ತದೆ.'
-                  : 'ALLY never silently submits forms. Would you like to proceed with submission?'}
+                  : 'ALLY never silently submits forms. Would you like to proceed? Say "yes" or "no".'}
               </p>
               <div className="flex gap-2 pt-1">
                 <button

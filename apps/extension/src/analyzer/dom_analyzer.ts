@@ -129,6 +129,8 @@ export class DOMAnalyzer {
           tagName: 'input',
           label: groupLabel,
           value: groupRadios.find(r => r.checked)?.value || undefined,
+          currentValue: groupRadios.find(r => r.checked)?.value ?? null,
+          isEmpty: !groupRadios.some(r => r.checked),
           required: groupRadios.some(r => r.required),
           disabled: groupRadios.every(r => r.disabled),
           readOnly: false,
@@ -169,10 +171,23 @@ export class DOMAnalyzer {
       }
 
       let value: string | boolean | undefined;
+      let currentValue: string | boolean | null = null;
+      let isEmpty = true;
+
       if (type === 'checkbox') {
         value = (el as HTMLInputElement).checked;
+        currentValue = (el as HTMLInputElement).checked;
+        isEmpty = !(el as HTMLInputElement).checked;
+      } else if (type === 'select') {
+        const selEl = el as HTMLSelectElement;
+        value = selEl.value;
+        currentValue = selEl.value || null;
+        isEmpty = !selEl.value || selEl.selectedIndex <= 0;
       } else if ('value' in el) {
-        value = (el as HTMLInputElement).value;
+        const rawVal = (el as HTMLInputElement).value;
+        value = rawVal;
+        currentValue = rawVal || null;
+        isEmpty = rawVal.trim().length === 0;
       }
 
       const rect = el.getBoundingClientRect();
@@ -186,6 +201,8 @@ export class DOMAnalyzer {
         label: label || placeholder || el.getAttribute('name') || `Field ${elementCounter}`,
         placeholder,
         value,
+        currentValue,
+        isEmpty,
         required: isRequired,
         disabled: isDisabled,
         readOnly: isReadOnly,
