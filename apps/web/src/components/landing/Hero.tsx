@@ -1,99 +1,298 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Mic, ArrowRight, Sparkles, Shield, Volume2, Globe, CheckCircle2 } from 'lucide-react';
+import {
+  ArrowRight,
+  Volume2,
+  Square,
+  CheckCircle2,
+  Play,
+  RotateCcw
+} from 'lucide-react';
 import { useAccessibility } from '../../context/AccessibilityContext';
 
 export const Hero: React.FC = () => {
   const { preferences, speak } = useAccessibility();
   const isKannada = preferences.preferredSpeechLang === 'kn-IN';
+  const isLight = preferences.theme === 'light';
+
+  const [simState, setSimState] = useState<'idle' | 'listening' | 'speaking'>('idle');
+  const [activeStep, setActiveStep] = useState<number>(1);
+  const [spokenText, setSpokenText] = useState('');
+  const [assistantText, setAssistantText] = useState('');
 
   const handleHearIntroduction = () => {
     const text = isKannada
       ? 'ನಮಸ್ಕಾರ! ಅಲೈ (ALLY) ಗೆ ಸುಸ್ವಾಗತ. ಎಲ್ಲರ ಕೈಗೆಟುಕುವ ಅಂತರ್ಜಾಲ. ಸಂಕೀರ್ಣ ವೆಬ್‌ಸೈಟ್‌ಗಳನ್ನು ಧ್ವನಿಯ ಮೂಲಕ ಸುಲಭವಾಗಿ ಬಳಸಿ.'
-      : "Welcome to ALLY. The Web, Within Everyone's Reach. Make any digital experience easier to access using voice and natural language.";
+      : "Welcome to ALLY. The Web, Within Everyone's Reach. An intelligent voice accessibility assistant for all web forms.";
     speak(text);
   };
 
+  const handleStopAudio = () => {
+    if (window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+    }
+    setSimState('idle');
+    setSpokenText('');
+    setAssistantText('');
+  };
+
+  const runLiveSimulation = () => {
+    setSimState('listening');
+    setSpokenText(isKannada ? 'ನನ್ನ ಹೆಸರು ರಾಹುಲ್ ಕುಮಾರ್, ಜನ್ಮ ದಿನಾಂಕ 15 ಆಗಸ್ಟ್ 1998' : 'My name is Rahul Kumar, Date of Birth 15th August 1998');
+    setActiveStep(1);
+
+    setTimeout(() => {
+      setSimState('speaking');
+      setAssistantText(
+        isKannada
+          ? 'ರಾಹುಲ್ ಕುಮಾರ್ ಅವರೇ, ಹೆಸರು ಮತ್ತು ಜನ್ಮ ದಿನಾಂಕ ನಮೂದಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ಲಿಂಗವನ್ನು ಆಯ್ಕೆ ಮಾಡಿ: ಪುರುಷ, ಮಹಿಳೆ ಅಥವಾ ಇತರೆ?'
+          : 'Recorded: Rahul Kumar and 15/08/1998. What is your gender: Male, Female, or Other?'
+      );
+      setActiveStep(2);
+      speak(
+        isKannada
+          ? 'ಹೆಸರು ಮತ್ತು ಜನ್ಮ ದಿನಾಂಕ ನಮೂದಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ಲಿಂಗವನ್ನು ಆಯ್ಕೆ ಮಾಡಿ.'
+          : 'Name and date of birth recorded. Please state your gender.'
+      );
+
+      setTimeout(() => {
+        setSpokenText(isKannada ? 'ತಪ್ಪಾಗಿದೆ, ಜನ್ಮ ದಿನಾಂಕ 12 ಮಾರ್ಚ್ 2000' : 'Wrong date, go back to Date of Birth: 12th March 2000');
+        setTimeout(() => {
+          setAssistantText(
+            isKannada
+              ? 'ಜನ್ಮ ದಿನಾಂಕವನ್ನು 12/03/2000 ಕ್ಕೆ ಸರಿಪಡಿಸಲಾಗಿದೆ. ಮುಂದಿನ ಕ್ಷೇತ್ರಕ್ಕೆ ಮುಂದುವರಿಯೋಣ.'
+              : 'Corrected Date of Birth to 12/03/2000. Advancing to next field.'
+          );
+          setActiveStep(1);
+          setSimState('idle');
+        }, 2000);
+      }, 3500);
+    }, 1800);
+  };
+
   return (
-    <section className="relative overflow-hidden pt-12 pb-20 lg:pt-20 lg:pb-28 bg-gradient-to-b from-emerald-50/50 via-slate-50 to-white">
-      {/* Decorative background shapes */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-full overflow-hidden pointer-events-none -z-10">
-        <div className="absolute -top-40 right-0 w-96 h-96 bg-emerald-200/40 rounded-full blur-3xl" />
-        <div className="absolute top-60 -left-20 w-80 h-80 bg-teal-200/30 rounded-full blur-3xl" />
+    <section
+      className={`relative overflow-hidden pt-14 pb-24 lg:pt-20 lg:pb-32 transition-colors ${
+        isLight ? 'bg-slate-50 text-slate-900' : 'bg-[#030712] text-white'
+      }`}
+    >
+      {/* 1. Dynamic Abstract Image Background (Light Grid vs Dark Mesh) */}
+      <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
+        <img
+          src={isLight ? '/assets/light-grid.jpg' : '/assets/dark-mesh.jpg'}
+          alt="Abstract Backdrop"
+          className={`w-full h-full object-cover object-center ${isLight ? 'opacity-70' : 'opacity-40'}`}
+        />
+        <div
+          className={`absolute inset-0 bg-gradient-to-t ${
+            isLight
+              ? 'from-slate-50 via-slate-50/50 to-slate-50/80'
+              : 'from-[#030712] via-[#030712]/60 to-[#030712]/90'
+          }`}
+        />
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-3xl mx-auto space-y-6">
-          {/* Badge */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-100/80 border border-emerald-300 text-emerald-800 text-xs font-semibold shadow-sm">
-            <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-            <span>{isKannada ? 'ಭಾರತೀಯ ನಾಗರಿಕ ಸೇವೆಗಳಿಗಾಗಿ ಎಐ ಪ್ರವೇಶಸಾಧ್ಯತಾ ಸಹಾಯಕ' : 'AI-Powered Accessibility Layer for Indian Digital Services'}</span>
-          </div>
-
-          {/* Headline */}
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-slate-900 leading-[1.15]">
-            {isKannada ? (
-              <>
-                ಎಲ್ಲರ ಕೈಗೆಟುಕುವ <br />
-                <span className="bg-gradient-to-r from-emerald-600 to-teal-600 bg-clip-text text-transparent">
-                  ಅಂತರ್ಜಾಲ.
-                </span>
-              </>
-            ) : (
-              <>
-                The Web, Within <br />
-                <span className="bg-gradient-to-r from-emerald-600 to-teal-600 bg-clip-text text-transparent">
-                  Everyone's Reach.
-                </span>
-              </>
-            )}
-          </h1>
-
-          {/* Subtitle */}
-          <p className="text-lg sm:text-xl text-slate-600 max-w-2xl mx-auto leading-relaxed">
-            {isKannada
-              ? 'ಸಂಕೀರ್ಣ ಸರ್ಕಾರಿ ಅರ್ಜಿಗಳು, ನಮೂನೆಗಳು ಮತ್ತು ವೆಬ್‌ಪುಟಗಳನ್ನು ಧ್ವನಿಯ ಮೂಲಕ ಅರ್ಥಮಾಡಿಕೊಳ್ಳಿ, ನ್ಯಾವಿಗೇಟ್ ಮಾಡಿ ಮತ್ತು ಸುಲಭವಾಗಿ ಭರ್ತಿ ಮಾಡಿ.'
-              : 'Make any digital experience easier to access. ALLY analyzes complex government portals and forms, guiding blind, low-vision, and everyday citizens through natural voice conversations.'}
-          </p>
-
-          {/* CTA Button Group */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
-            <Link
-              to="/demo"
-              className="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-base shadow-lg shadow-emerald-700/25 flex items-center justify-center gap-2.5 transition transform hover:-translate-y-0.5 focus:outline-none focus:ring-4 focus:ring-emerald-500/30"
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Golden Ratio (61.8% / 38.2%) Two-Column Layout */}
+        <div className="flex flex-col lg:flex-row items-center gap-12 lg:gap-14">
+          
+          {/* Major Column (61.8% Proportion) */}
+          <div className="w-full lg:w-[61.8%] space-y-7 text-center lg:text-left">
+            
+            {/* Eyebrow Tag */}
+            <div
+              className={`inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full text-xs font-bold shadow-sm backdrop-blur-md ${
+                isLight
+                  ? 'bg-white border border-emerald-300 text-emerald-800'
+                  : 'bg-[#0b1329]/90 border border-emerald-500/30 text-emerald-400'
+              }`}
             >
-              <span>{isKannada ? 'ಲೈವ್ ಡೆಮೊ ಪ್ರಯತ್ನಿಸಿ' : 'Try Live Citizen Demo'}</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="font-mono uppercase tracking-widest text-[11px]">
+                {isKannada ? 'ಭಾರತೀಯ ನಾಗರಿಕ ಸೇವೆಗಳಿಗಾಗಿ ಎಐ ಪ್ರವೇಶಸಾಧ್ಯತಾ ವೇದಿಕೆ' : 'AI Accessibility Platform for Indian Portals'}
+              </span>
+            </div>
 
-            <button
-              onClick={handleHearIntroduction}
-              className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-semibold text-base shadow-sm flex items-center justify-center gap-2.5 transition focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            {/* Headline */}
+            <h1 className="text-4xl sm:text-5xl lg:text-[3.75rem] font-black tracking-tight leading-[1.08]">
+              {isKannada ? (
+                <>
+                  ಎಲ್ಲರ ಕೈಗೆಟುಕುವ <br />
+                  <span className={isLight ? 'text-emerald-700' : 'text-emerald-400'}>
+                    ಅಂತರ್ಜಾಲ.
+                  </span>
+                </>
+              ) : (
+                <>
+                  The Web, Within <br />
+                  <span className={isLight ? 'text-emerald-700' : 'text-emerald-400'}>
+                    Everyone's Reach.
+                  </span>
+                </>
+              )}
+            </h1>
+
+            {/* Punchy Body Copy */}
+            <p className={`text-base sm:text-lg max-w-xl leading-relaxed font-normal ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+              {isKannada
+                ? 'ಗೂಗಲ್ ಫಾರ್ಮ್‌ಗಳು ಮತ್ತು ಸರ್ಕಾರಿ ಪೋರ್ಟಲ್‌ಗಳನ್ನು ಧ್ವನಿಯ ಮೂಲಕ ಸುಲಭವಾಗಿ ಭರ್ತಿ ಮಾಡಿ.'
+                : 'Conversational voice assistant for filling Google Forms and public citizen portals in English and Kannada.'}
+            </p>
+
+            {/* Action CTAs */}
+            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-4 pt-2">
+              <Link
+                to="/demo"
+                className="px-8 py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-sm shadow-xl shadow-emerald-500/20 flex items-center justify-center gap-2.5 transition transform hover:-translate-y-0.5"
+              >
+                <span>{isKannada ? 'ಲೈವ್ ಡೆಮೊ ಪೋರ್ಟಲ್' : 'Launch Citizen Demo Portal'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+
+              <button
+                onClick={handleHearIntroduction}
+                className={`px-6 py-4 rounded-2xl border font-bold text-sm flex items-center justify-center gap-2.5 transition backdrop-blur-md ${
+                  isLight
+                    ? 'bg-white hover:bg-slate-100 border-slate-300 text-slate-800 shadow-sm'
+                    : 'bg-[#0b1329]/90 hover:bg-[#111c38] border-slate-700/80 text-white'
+                }`}
+              >
+                <Volume2 className="w-4 h-4 text-emerald-500" />
+                <span>{isKannada ? 'ಪರಿಚಯ ಆಲಿಸಿ' : 'Hear Audio Intro'}</span>
+              </button>
+
+              <button
+                onClick={handleStopAudio}
+                className="px-5 py-4 rounded-2xl bg-rose-950/70 hover:bg-rose-900 border border-rose-800/80 text-rose-300 font-bold text-sm flex items-center justify-center gap-2 transition"
+              >
+                <Square className="w-3.5 h-3.5 fill-rose-400 text-rose-400" />
+                <span>Stop</span>
+              </button>
+            </div>
+
+            {/* Trust Metrics */}
+            <div className={`pt-4 flex flex-wrap items-center justify-center lg:justify-start gap-6 text-xs font-semibold font-mono ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+              <span className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-500" /> English & Kannada (ಕನ್ನಡ)
+              </span>
+              <span className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Google Forms & State Portals
+              </span>
+              <span className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Zero Security Bypass
+              </span>
+            </div>
+          </div>
+
+          {/* Minor Column (38.2% Proportion): Precision Voice Console */}
+          <div className="w-full lg:w-[38.2%]">
+            <div
+              className={`rounded-3xl border p-6 sm:p-7 shadow-2xl backdrop-blur-xl relative overflow-hidden space-y-5 ${
+                isLight ? 'bg-white/90 border-slate-200 text-slate-900' : 'bg-[#0b1329]/90 border-slate-700/90 text-white'
+              }`}
             >
-              <Volume2 className="w-5 h-5 text-emerald-600" />
-              <span>{isKannada ? 'ಪರಿಚಯವನ್ನು ಆಲಿಸಿ' : 'Hear Audio Intro'}</span>
-            </button>
+              {/* Header Bar */}
+              <div className={`flex items-center justify-between border-b pb-4 ${isLight ? 'border-slate-200' : 'border-slate-800'}`}>
+                <div className="flex items-center gap-2.5">
+                  <div className={`w-2.5 h-2.5 rounded-full ${simState === 'listening' ? 'bg-rose-500 animate-ping' : simState === 'speaking' ? 'bg-cyan-400 animate-pulse' : 'bg-emerald-500'}`} />
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider">
+                    {simState === 'listening' ? 'Listening...' : simState === 'speaking' ? 'Speaking...' : 'ALLY Voice Console'}
+                  </span>
+                </div>
+                <span className="text-[10px] font-mono font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">
+                  Gemini 1.5 Flash
+                </span>
+              </div>
+
+              {/* Soundwave Oscilloscope */}
+              <div className={`h-14 rounded-2xl border p-3 flex items-center justify-center gap-1.5 overflow-hidden ${isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#050914] border-slate-800'}`}>
+                {[12, 24, 40, 18, 32, 48, 20, 36, 14, 28, 44, 22, 38, 16, 30, 42, 20, 34, 12].map((height, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      height: simState !== 'idle' ? `${Math.max(6, (height * (i % 2 === 0 ? 1 : 0.7)))}px` : '6px',
+                      transition: 'height 0.15s ease-in-out'
+                    }}
+                    className={`w-1.5 rounded-full ${simState === 'listening' ? 'bg-rose-500' : simState === 'speaking' ? 'bg-cyan-500' : 'bg-emerald-500/40'}`}
+                  />
+                ))}
+              </div>
+
+              {/* Step Flow Preview */}
+              <div className="space-y-2.5 font-mono text-xs">
+                <div className="text-[11px] text-slate-400 flex items-center justify-between">
+                  <span>Citizen Form Automation</span>
+                  <span className="text-emerald-500 font-bold">Step {activeStep} of 3</span>
+                </div>
+
+                <div
+                  className={`p-3 rounded-xl border transition ${
+                    activeStep === 1
+                      ? 'border-amber-400 bg-amber-500/10 shadow-lg shadow-amber-500/10'
+                      : isLight
+                      ? 'border-slate-200 bg-slate-50'
+                      : 'border-slate-800 bg-[#050914]'
+                  }`}
+                >
+                  <div className="text-[10px] text-slate-400 uppercase">Field 1: Date of Birth</div>
+                  <div className="font-bold">{activeStep === 1 && spokenText.includes('2000') ? '12/03/2000' : '15/08/1998'}</div>
+                </div>
+
+                <div
+                  className={`p-3 rounded-xl border transition ${
+                    activeStep === 2
+                      ? 'border-amber-400 bg-amber-500/10 shadow-lg shadow-amber-500/10'
+                      : isLight
+                      ? 'border-slate-200 bg-slate-50'
+                      : 'border-slate-800 bg-[#050914]'
+                  }`}
+                >
+                  <div className="text-[10px] text-slate-400 uppercase">Field 2: Gender</div>
+                  <div className="font-bold">{activeStep === 2 ? 'Pending Voice Choice...' : 'Male (ಪುರುಷ)'}</div>
+                </div>
+              </div>
+
+              {/* Interactive Speech Output */}
+              <div className={`rounded-2xl p-4 border space-y-2 text-xs font-mono ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#050914] border-slate-800'}`}>
+                {spokenText ? (
+                  <div className="text-emerald-600 dark:text-emerald-300">
+                    <span className="text-slate-400">Citizen:</span> "{spokenText}"
+                  </div>
+                ) : (
+                  <div className="text-slate-400 italic">Click below to test conversational recovery...</div>
+                )}
+
+                {assistantText && (
+                  <div className="text-cyan-700 dark:text-cyan-300 bg-cyan-500/10 p-2.5 rounded-xl border border-cyan-500/20">
+                    <span className="text-cyan-600 dark:text-cyan-400 font-bold">ALLY:</span> "{assistantText}"
+                  </div>
+                )}
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex items-center gap-3 pt-1">
+                <button
+                  onClick={runLiveSimulation}
+                  disabled={simState !== 'idle'}
+                  className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-black font-extrabold text-xs flex items-center justify-center gap-2 transition shadow-lg shadow-emerald-500/20"
+                >
+                  <Play className="w-3.5 h-3.5 fill-black" />
+                  <span>{simState !== 'idle' ? 'Testing Dialogue...' : 'Test Voice Conversation'}</span>
+                </button>
+
+                <button
+                  onClick={handleStopAudio}
+                  className={`px-4 py-3.5 rounded-xl border transition ${
+                    isLight ? 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700' : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
+                  }`}
+                  title="Reset"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
           </div>
 
-          {/* Trust Guarantees */}
-          <div className="pt-8 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs font-medium text-slate-500 max-w-3xl mx-auto border-t border-slate-200/80">
-            <div className="flex items-center justify-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              <span>Kannada & English</span>
-            </div>
-            <div className="flex items-center justify-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              <span>Screen Reader Friendly</span>
-            </div>
-            <div className="flex items-center justify-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              <span>Zero CAPTCHA Bypass</span>
-            </div>
-            <div className="flex items-center justify-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              <span>Explicit Confirmation</span>
-            </div>
-          </div>
         </div>
       </div>
     </section>

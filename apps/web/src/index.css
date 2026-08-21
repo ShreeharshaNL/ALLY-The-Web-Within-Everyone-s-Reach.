@@ -7,11 +7,25 @@
     scroll-behavior: smooth;
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   }
+
+  html.light {
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+}
+
+/* Light Mode Overrides */
+html.light body {
+  background-color: #f8fafc;
+  color: #0f172a;
 }
 
 /* High Contrast Mode Global Support */
 .high-contrast-mode {
-  filter: contrast(140%) brightness(105%);
+  filter: contrast(135%) brightness(105%);
 }
 
 .high-contrast-mode button,
@@ -19,13 +33,39 @@
 .high-contrast-mode input,
 .high-contrast-mode select,
 .high-contrast-mode textarea {
-  border-color: #000000 !important;
-  font-weight: 600 !important;
+  border-width: 2px !important;
+  border-color: #f59e0b !important;
+  font-weight: 700 !important;
 }
 
 /* Large Text Mode */
 .large-text-mode {
-  font-size: 112.5%;
+  font-size: 115%;
+}
+
+/* Dyslexia Friendly Legibility Mode */
+.dyslexia-font-mode {
+  font-family: 'Comic Sans MS', 'Trebuchet MS', 'Arial Rounded MT Bold', sans-serif !important;
+  letter-spacing: 0.05em !important;
+  word-spacing: 0.1em !important;
+  line-height: 1.8 !important;
+}
+
+/* Color Blindness Filters (SVG Matrix Simulations) */
+.cb-protanopia {
+  filter: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"><filter id="f"><feColorMatrix type="matrix" values="0.567, 0.433, 0, 0, 0 0.558, 0.442, 0, 0, 0 0, 0.242, 0.758, 0, 0 0, 0, 0, 1, 0"/></filter></svg>#f');
+}
+
+.cb-deuteranopia {
+  filter: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"><filter id="f"><feColorMatrix type="matrix" values="0.625, 0.375, 0, 0, 0 0.7, 0.3, 0, 0, 0 0, 0.3, 0.7, 0, 0 0, 0, 0, 1, 0"/></filter></svg>#f');
+}
+
+.cb-tritanopia {
+  filter: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"><filter id="f"><feColorMatrix type="matrix" values="0.95, 0.05, 0, 0, 0 0, 0.433, 0.567, 0, 0 0, 0.475, 0.525, 0, 0 0, 0, 0, 1, 0"/></filter></svg>#f');
+}
+
+.cb-achromatopsia {
+  filter: grayscale(100%) contrast(120%);
 }
 
 /* Custom Scrollbars */
@@ -35,16 +75,24 @@
 }
 
 ::-webkit-scrollbar-track {
+  background: #0b1329;
+}
+
+html.light ::-webkit-scrollbar-track {
   background: #f1f5f9;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #1e293b;
   border-radius: 4px;
 }
 
+html.light ::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+}
+
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #334155;
 }
 
 /* Pulse Glow Animation */

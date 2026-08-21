@@ -6,7 +6,8 @@ interface AuthContextType {
   user: any | null;
   profile: UserProfile | null;
   loading: boolean;
-  login: (email?: string, name?: string) => Promise<void>;
+  loginWithGoogleRedirect: () => Promise<void>;
+  exchangeGoogleCode: (code: string, redirectUri?: string) => Promise<void>;
   googleLogin: (credential: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -43,10 +44,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     checkAuth();
   }, []);
 
-  const login = async (email?: string, name?: string) => {
+  const loginWithGoogleRedirect = async () => {
+    const redirectUri = `${window.location.origin}/auth/callback`;
+    const data = await api.auth.getGoogleOAuthUrl(redirectUri);
+    window.location.href = data.url;
+  };
+
+  const exchangeGoogleCode = async (code: string, redirectUri?: string) => {
     setLoading(true);
     try {
-      const res = await api.auth.mockLogin(email, name);
+      const rUri = redirectUri || `${window.location.origin}/auth/callback`;
+      const res = await api.auth.exchangeGoogleCode(code, rUri);
       setUser(res.user);
       const p = await api.profile.get();
       setProfile(p);
@@ -81,7 +89,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, login, googleLogin, logout, refreshProfile }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        profile,
+        loading,
+        loginWithGoogleRedirect,
+        exchangeGoogleCode,
+        googleLogin,
+        logout,
+        refreshProfile
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

@@ -1,85 +1,144 @@
-import React from 'react';
-import { Chrome, Download, CheckCircle, Terminal, HelpCircle, ArrowRight } from 'lucide-react';
+import React, { useState } from 'react';
+import { Chrome, Copy, Check } from 'lucide-react';
 import { useAccessibility } from '../../context/AccessibilityContext';
 
 export const ExtensionInstallGuide: React.FC = () => {
   const { preferences } = useAccessibility();
   const isKannada = preferences.preferredSpeechLang === 'kn-IN';
+  const isLight = preferences.theme === 'light';
+
+  const [copied, setCopied] = useState(false);
+  const extensionPath = `c:\\SHNL\\CodeFury\\apps\\extension\\dist`;
+
+  const copyPath = () => {
+    navigator.clipboard.writeText(extensionPath);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
 
   const steps = [
     {
       step: '1',
-      title: isKannada ? 'ವಿಸ್ತರಣೆಯನ್ನು ಬಿಲ್ಡ್ ಮಾಡಿ' : 'Build Extension',
-      command: 'npm --workspace=@relay/extension run build',
-      desc: isKannada ? 'ಟರ್ಮಿನಲ್‌ನಲ್ಲಿ ಈ ಆಜ್ಞೆಯನ್ನು ಚಲಾಯಿಸಿ.' : 'Compiles Manifest V3 bundle into apps/extension/dist'
+      title: isKannada ? 'Chrome Extensions ತೆರೆಯಿರಿ' : 'Open Extensions Page',
+      desc: isKannada ? 'ಬ್ರೌಸರ್ ವಿಳಾಸ ಪಟ್ಟಿಯಲ್ಲಿ chrome://extensions ಎಂದು ಟೈಪ್ ಮಾಡಿ.' : 'Navigate to chrome://extensions in Google Chrome'
     },
     {
       step: '2',
-      title: isKannada ? 'Chrome Extensions ತೆರೆಯಿರಿ' : 'Open Chrome Extensions',
-      command: 'chrome://extensions',
-      desc: isKannada ? 'ಬ್ರೌಸರ್ ವಿಳಾಸ ಪಟ್ಟಿಯಲ್ಲಿ chrome://extensions ಎಂದು ಟೈಪ್ ಮಾಡಿ.' : 'Type chrome://extensions in your Chrome address bar'
+      title: isKannada ? 'Developer Mode ಆನ್ ಮಾಡಿ' : 'Enable Developer Mode',
+      desc: isKannada ? 'ಮೇಲಿನ ಬಲ ಮೂಲೆಯಲ್ಲಿರುವ ಡೆವಲಪರ್ ಮೋಡ್ ಟಾಗಲ್ ಆನ್ ಮಾಡಿ.' : 'Toggle the switch in the top-right corner of the extensions tab'
     },
     {
       step: '3',
-      title: isKannada ? 'Developer Mode ಆನ್ ಮಾಡಿ' : 'Enable Developer Mode',
-      desc: isKannada ? 'ಮೇಲಿನ ಬಲ ಮೂಲೆಯಲ್ಲಿರುವ ಡೆವಲಪರ್ ಮೋಡ್ ಟಾಗಲ್ ಆನ್ ಮಾಡಿ.' : 'Toggle the switch in the top-right corner of the Extensions page'
-    },
-    {
-      step: '4',
       title: isKannada ? 'Load unpacked ಆಯ್ಕೆಮಾಡಿ' : 'Click "Load unpacked"',
-      desc: isKannada ? 'apps/extension/dist ಫೋಲ್ಡರ್ ಅನ್ನು ಆಯ್ಕೆಮಾಡಿ.' : 'Select the apps/extension/dist directory in this repository'
+      desc: isKannada ? 'ಬಿಲ್ಡ್ ಮಾಡಲಾದ apps/extension/dist ಫೋಲ್ಡರ್ ಅನ್ನು ಆಯ್ಕೆಮಾಡಿ.' : 'Select the built apps/extension/dist directory on your machine'
     }
   ];
 
   return (
-    <section className="py-20 bg-slate-50 border-b border-slate-200" id="install">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-3xl mx-auto mb-14 space-y-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-800 text-xs font-semibold">
-            <Chrome className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Chrome Manifest V3</span>
+    <section
+      className={`py-20 border-b transition-colors ${
+        isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#030712] border-slate-800 text-white'
+      }`}
+      id="install"
+    >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+        <div className="text-center max-w-3xl mx-auto space-y-3">
+          <div
+            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-mono font-bold ${
+              isLight
+                ? 'bg-emerald-50 border border-emerald-300 text-emerald-800'
+                : 'bg-emerald-950 border border-emerald-800 text-emerald-400'
+            }`}
+          >
+            <Chrome className="w-3.5 h-3.5" />
+            <span>CHROME EXTENSION (MANIFEST V3)</span>
           </div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
-            {isKannada ? 'Chrome ನಲ್ಲಿ ರಿಲೇ ವಿಸ್ತರಣೆ ಲೋಡ್ ಮಾಡುವುದು ಹೇಗೆ?' : 'How to Load the Relay Extension'}
+          <h2 className="text-3xl sm:text-4xl font-black tracking-tight">
+            {isKannada ? 'Chrome ನಲ್ಲಿ ಅಲೈ (ALLY) ವಿಸ್ತರಣೆ ಲೋಡ್ ಮಾಡುವುದು ಹೇಗೆ?' : 'Load ALLY Extension in Chrome'}
           </h2>
-          <p className="text-slate-600 text-base">
+          <p className={`text-sm sm:text-base leading-relaxed ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
             {isKannada
-              ? 'ಕೆಳಗಿನ 4 ಸರಳ ಹಂತಗಳೊಂದಿಗೆ ಯಾವುದೇ ವೆಬ್‌ಸೈಟ್‌ನಲ್ಲಿ ರಿಲೇ ವಿಸ್ತರಣೆಯನ್ನು ಬಳಸಿ.'
-              : 'Load the extension unpacked to test on live Indian service portals and demo forms.'}
+              ? 'ಕೆಳಗಿನ 3 ಸರಳ ಹಂತಗಳೊಂದಿಗೆ ಗೂಗಲ್ ಫಾರ್ಮ್‌ಗಳು ಮತ್ತು ಯಾವುದೇ ವೆಬ್‌ಸೈಟ್‌ನಲ್ಲಿ ಅಲೈ ವಿಸ್ತರಣೆಯನ್ನು ಬಳಸಿ.'
+              : 'Test ALLY directly on Google Forms, state portals, and public digital applications.'}
           </p>
         </div>
 
-        {/* Step Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-10">
+        {/* 3 Step Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {steps.map((s, idx) => (
-            <div key={idx} className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex flex-col justify-between">
-              <div>
-                <div className="w-8 h-8 rounded-lg bg-emerald-700 text-white font-bold text-sm flex items-center justify-center mb-4">
+            <div
+              key={idx}
+              className={`rounded-3xl p-6 border transition flex flex-col justify-between ${
+                isLight
+                  ? 'bg-slate-50 border-slate-200 shadow-sm hover:border-emerald-500'
+                  : 'bg-slate-900/80 border-slate-800 hover:border-emerald-500/40'
+              }`}
+            >
+              <div className="space-y-3">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500 text-black font-black text-xs flex items-center justify-center">
                   {s.step}
                 </div>
-                <h3 className="font-bold text-base text-slate-900 mb-2">{s.title}</h3>
-                <p className="text-xs text-slate-500 leading-relaxed mb-3">{s.desc}</p>
+                <h3 className="font-bold text-base">{s.title}</h3>
+                <p className={`text-xs leading-relaxed ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>{s.desc}</p>
               </div>
-              {s.command && (
-                <div className="bg-slate-900 text-emerald-400 p-2.5 rounded-lg text-[11px] font-mono select-all overflow-x-auto">
-                  {s.command}
-                </div>
-              )}
             </div>
           ))}
         </div>
 
-        {/* Keyboard shortcut reminder card */}
-        <div className="max-w-2xl mx-auto bg-gradient-to-r from-emerald-800 to-teal-800 rounded-2xl p-6 text-white text-center shadow-lg flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="text-left">
-            <h4 className="font-bold text-base">Universal Activation Shortcut</h4>
-            <p className="text-xs text-emerald-100 mt-0.5">Press on any open webpage to launch Relay instantly.</p>
+        {/* Extension Directory Path Snippet */}
+        <div
+          className={`max-w-3xl mx-auto border rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 font-mono text-xs ${
+            isLight ? 'bg-slate-100 border-slate-300' : 'bg-slate-950 border-slate-800'
+          }`}
+        >
+          <div className="flex items-center gap-3 overflow-hidden">
+            <span className="text-emerald-500 font-bold">Dist Path:</span>
+            <span className={`truncate ${isLight ? 'text-slate-700' : 'text-slate-400'}`}>{extensionPath}</span>
+          </div>
+          <button
+            onClick={copyPath}
+            className={`px-4 py-2 rounded-xl font-bold text-xs flex items-center gap-1.5 transition shrink-0 border ${
+              isLight
+                ? 'bg-white hover:bg-slate-200 border-slate-300 text-slate-800'
+                : 'bg-slate-800 hover:bg-slate-700 text-white border-slate-700'
+            }`}
+          >
+            {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+            <span>{copied ? 'Path Copied!' : 'Copy Path'}</span>
+          </button>
+        </div>
+
+        {/* Keyboard shortcut reminder banner */}
+        <div
+          className={`max-w-2xl mx-auto rounded-3xl p-6 text-center shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4 border ${
+            isLight
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+              : 'bg-gradient-to-r from-emerald-950/80 to-teal-950/80 border-emerald-800/80 text-white'
+          }`}
+        >
+          <div className="text-left space-y-0.5">
+            <h4 className="font-bold text-sm text-emerald-700 dark:text-emerald-300">Universal In-Page Shortcuts</h4>
+            <p className={`text-xs ${isLight ? 'text-emerald-800' : 'text-slate-400'}`}>
+              Trigger ALLY on any open web form or Google Form.
+            </p>
           </div>
           <div className="flex gap-2">
-            <kbd className="px-3.5 py-2 bg-white/20 backdrop-blur-md rounded-xl font-mono text-sm font-bold border border-white/30 shadow-inner">
+            <kbd
+              className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold border ${
+                isLight
+                  ? 'bg-white border-emerald-300 text-emerald-900 shadow-sm'
+                  : 'bg-slate-900/90 border-slate-700 text-emerald-400'
+              }`}
+            >
               Alt + R
             </kbd>
-            <kbd className="px-3.5 py-2 bg-white/20 backdrop-blur-md rounded-xl font-mono text-sm font-bold border border-white/30 shadow-inner">
+            <kbd
+              className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold border ${
+                isLight
+                  ? 'bg-white border-emerald-300 text-emerald-900 shadow-sm'
+                  : 'bg-slate-900/90 border-slate-700 text-emerald-400'
+              }`}
+            >
               Alt + V
             </kbd>
           </div>

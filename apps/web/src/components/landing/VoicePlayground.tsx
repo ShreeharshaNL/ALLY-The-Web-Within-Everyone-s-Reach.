@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Mic, MicOff, Volume2, Sparkles, Check, ArrowRight, Play, RotateCcw, AlertTriangle } from 'lucide-react';
+import { Mic, Volume2, Sparkles, Check, ArrowRight, RotateCcw, AlertTriangle, ShieldCheck } from 'lucide-react';
 import { useAccessibility } from '../../context/AccessibilityContext';
 
 export const VoicePlayground: React.FC = () => {
@@ -7,14 +7,11 @@ export const VoicePlayground: React.FC = () => {
   const isKannada = preferences.preferredSpeechLang === 'kn-IN';
 
   const [stepIndex, setStepIndex] = useState<number>(0);
-  const [isListening, setIsListening] = useState<boolean>(false);
-  const [transcript, setTranscript] = useState<string>('');
   const [formData, setFormData] = useState({
     fullName: '',
     dob: '',
     district: '',
-    phone: '',
-    agreed: false
+    phone: ''
   });
   const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
   const [showConfirmModal, setShowConfirmModal] = useState<boolean>(false);
@@ -58,39 +55,31 @@ export const VoicePlayground: React.FC = () => {
     setStepIndex(0);
     setIsSubmitted(false);
     setShowConfirmModal(false);
-    setFormData({ fullName: '', dob: '', district: '', phone: '', agreed: false });
-
-    const q = isKannada ? steps[0].questionKn : steps[0].questionEn;
-    speak(q);
+    setFormData({
+      fullName: '',
+      dob: '',
+      district: '',
+      phone: ''
+    });
+    const prompt = isKannada ? steps[0].questionKn : steps[0].questionEn;
+    speak(prompt);
   };
 
-  const handleApplyAnswer = (value: string) => {
+  const handleApplyAnswer = (answer: string) => {
     const currentField = steps[stepIndex].field;
-    const updated = { ...formData, [currentField]: value };
-    setFormData(updated);
-    setTranscript(value);
-
-    const ack = isKannada
-      ? `${steps[stepIndex].label} ದಾಖಲಿಸಲಾಗಿದೆ.`
-      : `${steps[stepIndex].label} entered.`;
-    speak(ack);
+    setFormData((prev) => ({ ...prev, [currentField]: answer }));
 
     if (stepIndex < steps.length - 1) {
-      const nextIdx = stepIndex + 1;
-      setStepIndex(nextIdx);
-      setTimeout(() => {
-        const nextQ = isKannada ? steps[nextIdx].questionKn : steps[nextIdx].questionEn;
-        speak(nextQ);
-      }, 700);
+      const nextIndex = stepIndex + 1;
+      setStepIndex(nextIndex);
+      const nextPrompt = isKannada ? steps[nextIndex].questionKn : steps[nextIndex].questionEn;
+      setTimeout(() => speak(nextPrompt), 400);
     } else {
-      // Completed all fields -> Ask confirmation
-      setTimeout(() => {
-        setShowConfirmModal(true);
-        const confirmMsg = isKannada
-          ? 'ನಾನು ಎಲ್ಲಾ 4 ಕ್ಷೇತ್ರಗಳನ್ನು ಭರ್ತಿ ಮಾಡಿದ್ದೇನೆ. ನೀವು ಈ ಅರ್ಜಿಯನ್ನು ಸಲ್ಲಿಸಲು ಬಯಸುವಿರಾ?'
-          : 'I have filled all fields. Would you like me to submit this application?';
-        speak(confirmMsg);
-      }, 800);
+      setShowConfirmModal(true);
+      const confirmPrompt = isKannada
+        ? 'ಎಲ್ಲಾ ವಿವರಗಳನ್ನು ನಮೂದಿಸಲಾಗಿದೆ. ನಾನು ಈ ಅರ್ಜಿಯನ್ನು ಸಲ್ಲಿಸಬೇಕೇ?'
+        : 'All fields have been filled. Would you like me to submit this application?';
+      setTimeout(() => speak(confirmPrompt), 400);
     }
   };
 
@@ -102,45 +91,54 @@ export const VoicePlayground: React.FC = () => {
   };
 
   return (
-    <section className="py-16 bg-slate-900 text-white relative overflow-hidden" id="interactive-demo">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section className="py-24 bg-[#030712] text-white relative overflow-hidden border-b border-slate-800" id="interactive-demo">
+      {/* Authentic Abstract Dark Grid Image Background */}
+      <div className="absolute inset-0 z-0 opacity-25 pointer-events-none overflow-hidden">
+        <img
+          src="/assets/dark-grid.jpg"
+          alt="Abstract Dark Grid Backdrop"
+          className="w-full h-full object-cover object-center"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#030712] via-transparent to-[#030712]" />
+      </div>
+
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
         {/* Section Header */}
-        <div className="text-center max-w-3xl mx-auto mb-12 space-y-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950 border border-emerald-700 text-emerald-400 text-xs font-semibold">
+        <div className="text-center max-w-3xl mx-auto space-y-3">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-950 border border-emerald-800 text-emerald-400 text-xs font-mono font-bold">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Interactive Simulator</span>
+            <span>INTERACTIVE VOICE SANDBOX</span>
           </div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
-            {isKannada ? 'ರಿಲೇ ನೈಜ ಧ್ವನಿ ಸಂಭಾಷಣೆಯನ್ನು ಅನುಭವಿಸಿ' : 'Experience Conversational Form Filling'}
+          <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-white">
+            {isKannada ? 'ಅಲೈ (ALLY) ನೈಜ ಧ್ವನಿ ಸಂಭಾಷಣೆಯನ್ನು ಪರೀಕ್ಷಿಸಿ' : 'Conversational Voice Form Filling Sandbox'}
           </h2>
-          <p className="text-slate-400 text-sm sm:text-base">
+          <p className="text-slate-400 text-sm sm:text-base leading-relaxed">
             {isKannada
-              ? 'ಕೆಳಗಿನ ಸಿಮ್ಯುಲೇಟರ್‌ನಲ್ಲಿ ರಿಲೇ ಹೇಗೆ ವೆಬ್‌ಪುಟದ ಪ್ರಶ್ನೆಗಳನ್ನು ಕೇಳುತ್ತದೆ ಮತ್ತು ಕ್ಷೇತ್ರಗಳನ್ನು ಭರ್ತಿ ಮಾಡುತ್ತದೆ ಎಂಬುದನ್ನು ಪರೀಕ್ಷಿಸಿ.'
-              : 'Try Relay directly in your browser. Relay reads fields aloud in English or Kannada, accepts voice answers, and protects sensitive actions with confirmation.'}
+              ? 'ಕೆಳಗಿನ ಸಿಮ್ಯುಲೇಟರ್‌ನಲ್ಲಿ ಅಲೈ ಹೇಗೆ ವೆಬ್‌ಪುಟದ ಪ್ರಶ್ನೆಗಳನ್ನು ಕೇಳುತ್ತದೆ ಮತ್ತು ನಮೂನೆ ಭರ್ತಿ ಮಾಡುತ್ತದೆ ಎಂಬುದನ್ನು ಪರಿಶೀಲಿಸಿ.'
+              : 'Experience how ALLY reads fields aloud, records your voice answers, and protects sensitive actions with mandatory confirmation.'}
           </p>
         </div>
 
-        {/* Interactive Sandbox Container */}
-        <div className="max-w-4xl mx-auto bg-slate-800/90 rounded-3xl border border-slate-700 p-6 sm:p-10 shadow-2xl backdrop-blur-xl">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            {/* Left Col: Relay Voice Companion Avatar */}
-            <div className="lg:col-span-5 flex flex-col items-center text-center space-y-4 p-6 bg-slate-900/80 rounded-2xl border border-slate-700/80">
-              <div className="relative">
-                <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center text-white shadow-lg animate-pulse-glow">
-                  <Mic className="w-10 h-10" />
+        {/* Golden Ratio (38.2% / 61.8%) Interactive Sandbox Container */}
+        <div className="max-w-5xl mx-auto bg-[#0b1329]/90 rounded-3xl border border-slate-700/80 p-6 sm:p-10 shadow-2xl backdrop-blur-xl">
+          <div className="flex flex-col lg:flex-row gap-8 items-stretch">
+            
+            {/* Minor Column (38.2%): Voice Assistant Console */}
+            <div className="w-full lg:w-[38.2%] flex flex-col items-center text-center justify-between p-6 bg-[#050914] rounded-2xl border border-slate-800 space-y-5">
+              <div className="space-y-3 flex flex-col items-center">
+                <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shadow-lg">
+                  <Mic className="w-8 h-8" />
                 </div>
-                <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-emerald-500 border-2 border-slate-900" />
+                <div>
+                  <h3 className="font-bold text-base text-white">ALLY Companion</h3>
+                  <span className="text-xs font-mono text-emerald-400">
+                    {isKannada ? 'ಕನ್ನಡ (kn-IN) ಧ್ವನಿ ಸಕ್ರಿಯ' : 'English (en-IN) Active'}
+                  </span>
+                </div>
               </div>
 
-              <div>
-                <h3 className="font-bold text-lg text-white">Relay Companion</h3>
-                <span className="text-xs text-emerald-400 font-medium">
-                  {isKannada ? 'ಕನ್ನಡ ಧ್ವನಿ ಸಕ್ರಿಯ' : 'Indian English Voice Active'}
-                </span>
-              </div>
-
-              {/* Spoken Speech Banner */}
-              <div className="w-full bg-slate-800 p-3 rounded-xl border border-slate-700 text-xs text-slate-300 min-h-[60px] flex items-center justify-center italic">
+              {/* Spoken Speech Box */}
+              <div className="w-full bg-slate-900/80 p-4 rounded-xl border border-slate-800 text-xs text-slate-300 min-h-[70px] flex items-center justify-center font-mono">
                 {!showConfirmModal && !isSubmitted && (
                   <span>"{isKannada ? steps[stepIndex].questionKn : steps[stepIndex].questionEn}"</span>
                 )}
@@ -156,161 +154,80 @@ export const VoicePlayground: React.FC = () => {
                 )}
               </div>
 
-              {/* Sample Quick Voice Utterances */}
+              {/* Action Utterances */}
               {!isSubmitted && !showConfirmModal && (
-                <div className="w-full space-y-2 pt-2">
-                  <span className="text-[11px] text-slate-400 block font-semibold uppercase tracking-wider">
-                    Click to simulate voice input:
-                  </span>
+                <div className="w-full space-y-2">
                   <button
                     onClick={() => handleApplyAnswer(steps[stepIndex].sampleAnswer)}
-                    className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-md transition"
+                    className="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow-lg transition"
                   >
                     <span>🗣️ Speak: "{steps[stepIndex].sampleAnswer}"</span>
                   </button>
                 </div>
               )}
 
-              {/* Explicit Confirmation Actions */}
               {showConfirmModal && (
-                <div className="w-full space-y-2 pt-2">
-                  <div className="flex gap-2">
-                    <button
-                      onClick={handleConfirmSubmit}
-                      className="flex-1 py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-md transition"
-                    >
-                      ✓ {isKannada ? 'ಸಲ್ಲಿಸಿ (Submit)' : 'Yes, Submit'}
-                    </button>
-                    <button
-                      onClick={() => setShowConfirmModal(false)}
-                      className="flex-1 py-2 px-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold text-xs transition"
-                    >
-                      ✕ {isKannada ? 'ರದ್ದುಮಾಡಿ' : 'Cancel'}
-                    </button>
-                  </div>
+                <div className="w-full flex gap-2">
+                  <button
+                    onClick={handleConfirmSubmit}
+                    className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs transition"
+                  >
+                    ✓ {isKannada ? 'ಸಲ್ಲಿಸಿ' : 'Confirm'}
+                  </button>
+                  <button
+                    onClick={() => setShowConfirmModal(false)}
+                    className="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 text-slate-300 hover:bg-slate-700 font-bold text-xs transition"
+                  >
+                    ✕ {isKannada ? 'ರದ್ದು' : 'Cancel'}
+                  </button>
                 </div>
               )}
 
               <button
                 onClick={startSimulation}
-                className="text-xs text-slate-400 hover:text-white flex items-center gap-1 mt-2 transition"
+                className="text-xs text-slate-400 hover:text-white flex items-center gap-1.5 transition font-mono"
               >
-                <RotateCcw className="w-3 h-3" /> Restart Simulator
+                <RotateCcw className="w-3.5 h-3.5" /> Restart Simulation
               </button>
             </div>
 
-            {/* Right Col: Live Updating Target Form */}
-            <div className="lg:col-span-7 bg-white text-slate-900 rounded-2xl p-6 shadow-md">
-              <div className="flex items-center justify-between border-b pb-3 mb-4">
-                <div>
-                  <h4 className="font-bold text-base text-slate-900">
-                    {isKannada ? 'ಆದಾಯ ಪ್ರಮಾಣಪತ್ರ ಅರ್ಜಿ' : 'Income Certificate Application'}
-                  </h4>
-                  <p className="text-[11px] text-slate-500">Citizen Services Portal • Form No. 4A</p>
-                </div>
-                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  {isSubmitted ? 'Submitted' : `Step ${stepIndex + 1} of 4`}
-                </span>
+            {/* Major Column (61.8%): Real-time Form Fields */}
+            <div className="w-full lg:w-[61.8%] space-y-4">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+                <span className="text-xs font-mono font-bold text-slate-400 uppercase">Simulated Citizen Form</span>
+                <span className="text-xs font-mono text-emerald-400">Step {stepIndex + 1} of {steps.length}</span>
               </div>
 
-              {/* Form Fields Simulation */}
-              <div className="space-y-3.5 text-xs">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    1. {isKannada ? 'ಅರ್ಜಿದಾರರ ಪೂರ್ಣ ಹೆಸರು' : 'Applicant Full Name'} *
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.fullName}
-                    readOnly
-                    placeholder="e.g. Rahul Kumar"
-                    className={`w-full px-3 py-2 rounded-lg border transition ${
-                      stepIndex === 0 && !formData.fullName
-                        ? 'border-amber-500 ring-2 ring-amber-400/40 bg-amber-50/50'
-                        : 'border-slate-300 bg-slate-50'
-                    }`}
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      2. {isKannada ? 'ಜನ್ಮ ದಿನಾಂಕ' : 'Date of Birth'} *
-                    </label>
-                    <input
-                      type="text"
-                      value={formData.dob}
-                      readOnly
-                      placeholder="YYYY-MM-DD"
-                      className={`w-full px-3 py-2 rounded-lg border transition ${
-                        stepIndex === 1 && !formData.dob
-                          ? 'border-amber-500 ring-2 ring-amber-400/40 bg-amber-50/50'
-                          : 'border-slate-300 bg-slate-50'
-                      }`}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      3. {isKannada ? 'ಜಿಲ್ಲೆ' : 'District'} *
-                    </label>
-                    <input
-                      type="text"
-                      value={formData.district}
-                      readOnly
-                      placeholder="Select District"
-                      className={`w-full px-3 py-2 rounded-lg border transition ${
-                        stepIndex === 2 && !formData.district
-                          ? 'border-amber-500 ring-2 ring-amber-400/40 bg-amber-50/50'
-                          : 'border-slate-300 bg-slate-50'
-                      }`}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    4. {isKannada ? 'ಮೊಬೈಲ್ ಸಂಖ್ಯೆ' : 'Mobile Number'} *
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.phone}
-                    readOnly
-                    placeholder="10-digit number"
-                    className={`w-full px-3 py-2 rounded-lg border transition ${
-                      stepIndex === 3 && !formData.phone
-                        ? 'border-amber-500 ring-2 ring-amber-400/40 bg-amber-50/50'
-                        : 'border-slate-300 bg-slate-50'
-                    }`}
-                  />
-                </div>
-
-                {/* Submit button indicator */}
-                <div className="pt-2">
+              <div className="space-y-3">
+                {steps.map((s, idx) => (
                   <div
-                    className={`w-full py-2.5 rounded-lg text-center font-bold transition flex items-center justify-center gap-2 ${
-                      isSubmitted
-                        ? 'bg-emerald-600 text-white'
-                        : showConfirmModal
-                        ? 'bg-amber-500 text-black animate-pulse'
-                        : 'bg-slate-200 text-slate-500'
+                    key={idx}
+                    className={`p-4 rounded-2xl border transition-all ${
+                      idx === stepIndex && !isSubmitted
+                        ? 'border-amber-400 bg-amber-950/20 shadow-lg shadow-amber-500/10'
+                        : formData[s.field as keyof typeof formData]
+                        ? 'border-emerald-500/40 bg-emerald-950/10'
+                        : 'border-slate-800 bg-[#050914]'
                     }`}
                   >
-                    {isSubmitted ? (
-                      <>
-                        <Check className="w-4 h-4" /> Application Submitted
-                      </>
-                    ) : showConfirmModal ? (
-                      <>
-                        <AlertTriangle className="w-4 h-4" /> Awaiting Confirmation
-                      </>
-                    ) : (
-                      'Submit Application'
-                    )}
+                    <div className="flex items-center justify-between text-xs mb-1">
+                      <span className="font-bold text-slate-300">{s.label}</span>
+                      {formData[s.field as keyof typeof formData] && (
+                        <span className="text-emerald-400 font-mono text-[10px] flex items-center gap-1">
+                          <Check className="w-3 h-3" /> Recorded
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-sm font-mono text-white">
+                      {formData[s.field as keyof typeof formData] || (
+                        <span className="text-slate-600 italic">Awaiting voice entry...</span>
+                      )}
+                    </div>
                   </div>
-                </div>
+                ))}
               </div>
             </div>
+
           </div>
         </div>
       </div>

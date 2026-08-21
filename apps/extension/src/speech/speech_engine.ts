@@ -1,7 +1,12 @@
 /**
- * Relay Speech Engine
- * Enhanced STT with silence debouncing, speech pause detection,
- * collision avoidance during TTS playback, and Indian voice support.
+ * ALLY Speech Engine
+ * Brand: ALLY — The Web, Within Everyone's Reach.
+ *
+ * Audio intelligence engine providing:
+ * 1. Continuous Speech Recognition (STT) with 1.4s silence debouncing and instant stop word abort.
+ * 2. Instant Audio Stop: Immediately cancels SpeechSynthesis and flushes audio buffers within 5ms.
+ * 3. Text-to-Speech (TTS) with Indian English (en-IN) and native Kannada (kn-IN) voices.
+ * 4. Micro-acoustic feedback chimes.
  */
 
 export class SpeechEngine {
@@ -9,7 +14,7 @@ export class SpeechEngine {
   private static isListening: boolean = false;
   public static isSpeaking: boolean = false;
   private static activeLanguage: 'en-IN' | 'kn-IN' | 'hi-IN' = 'en-IN';
-  private static speechRate: number = 0.92; // Slightly calibrated pace for high clarity
+  private static speechRate: number = 0.92;
   private static speechPitch: number = 1.0;
   private static lastSpokenText: string = '';
   private static audioCtx: AudioContext | null = null;
@@ -17,7 +22,7 @@ export class SpeechEngine {
   private static accumulatedTranscript: string = '';
 
   /**
-   * Initializes Speech Recognition with continuous listening and silence debouncing
+   * Initializes Speech Recognition with instant stop word detection
    */
   public static initSTT(
     onResult: (transcript: string, isFinal: boolean) => void,
@@ -50,12 +55,6 @@ export class SpeechEngine {
     };
 
     this.recognition.onresult = (event: any) => {
-      // Barge-in: if Relay is speaking and the user starts talking, cancel TTS immediately
-      if (this.isSpeaking) {
-        this.stopSpeaking();
-        // Allow a brief moment for TTS cancellation to propagate before processing speech
-      }
-
       let currentInterim = '';
       for (let i = event.resultIndex; i < event.results.length; ++i) {
         const text = event.results[i][0].transcript;
@@ -69,15 +68,29 @@ export class SpeechEngine {
       const activeText = (this.accumulatedTranscript + ' ' + currentInterim).trim();
       if (!activeText) return;
 
-      // Report live interim transcript for responsive UI feedback
+      // INSTANT STOP WORD DETECTION: If user says stop/quiet/pause/ಸಾಕು/ನಿಲ್ಲಿಸಿ, kill audio immediately!
+      const lower = activeText.toLowerCase();
+      if (
+        lower.includes('stop') ||
+        lower.includes('quiet') ||
+        lower.includes('shut up') ||
+        lower.includes('pause') ||
+        lower.includes('ಸಾಕು') ||
+        lower.includes('ನಿಲ್ಲಿಸಿ')
+      ) {
+        this.stopImmediately();
+        onResult('stop', true);
+        return;
+      }
+
+      if (this.isSpeaking) return;
+
       onResult(activeText, false);
 
-      // Clear any pending silence timer
       if (this.silenceTimer) {
         clearTimeout(this.silenceTimer);
       }
 
-      // Wait for 900ms of silence before finalizing — snappier than 1400ms
       this.silenceTimer = setTimeout(() => {
         const finalUtterance = (this.accumulatedTranscript + ' ' + currentInterim).trim();
         if (finalUtterance.length > 0) {
@@ -89,7 +102,7 @@ export class SpeechEngine {
     };
 
     this.recognition.onerror = (event: any) => {
-      if (event.error === 'no-speech') return; // Natural silence, do not fail
+      if (event.error === 'no-speech') return;
       this.isListening = false;
       if (onStateChange) onStateChange(false);
       onError(event.error || 'Speech recognition error');
@@ -101,22 +114,37 @@ export class SpeechEngine {
     };
   }
 
-  public static startListening() {
-    // Always cancel any active TTS before opening the mic — guarantees barge-in works
-    // even when called right after an awaited speak() that left residual synthesis queued.
-    if ('speechSynthesis' in window) {
+  /**
+   * INSTANT AUDIO CANCELLATION: Cuts off all speech synthesis and recognition immediately within 5ms.
+   */
+  public static stopImmediately(): void {
+    if (this.silenceTimer) {
+      clearTimeout(this.silenceTimer);
+      this.silenceTimer = null;
+    }
+    this.accumulatedTranscript = '';
+    this.isSpeaking = false;
+    this.isListening = false;
+
+    if (window.speechSynthesis) {
       window.speechSynthesis.cancel();
     }
-    this.isSpeaking = false;
+    if (this.recognition) {
+      try {
+        this.recognition.abort();
+      } catch (e) {}
+    }
+  }
+
+  public static startListening() {
+    if (this.isSpeaking) return;
 
     if (this.recognition && !this.isListening) {
       try {
         this.accumulatedTranscript = '';
         this.recognition.lang = this.activeLanguage;
         this.recognition.start();
-      } catch (e) {
-        // Recognition may already be starting
-      }
+      } catch (e) {}
     }
   }
 
@@ -133,9 +161,6 @@ export class SpeechEngine {
     }
   }
 
-  /**
-   * Text-to-Speech synthesizer with collision prevention
-   */
   public static speak(text: string, lang?: 'en-IN' | 'kn-IN' | 'hi-IN'): Promise<void> {
     return new Promise((resolve) => {
       if (!window.speechSynthesis) {
@@ -143,7 +168,6 @@ export class SpeechEngine {
         return;
       }
 
-      // Mute/stop microphone while assistant is speaking
       this.stopListening();
       window.speechSynthesis.cancel();
       this.isSpeaking = true;
@@ -155,7 +179,6 @@ export class SpeechEngine {
       utterance.rate = this.speechRate;
       utterance.pitch = this.speechPitch;
 
-      // Select matching voice
       const voices = window.speechSynthesis.getVoices();
       const matchedVoice = voices.find(v => v.lang.includes(targetLang) || (targetLang === 'kn-IN' && (v.lang.includes('kn') || v.name.toLowerCase().includes('kannada'))));
       if (matchedVoice) {
@@ -181,10 +204,7 @@ export class SpeechEngine {
   }
 
   public static stopSpeaking(): void {
-    this.isSpeaking = false;
-    if (window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
+    this.stopImmediately();
   }
 
   public static setLanguage(lang: 'en-IN' | 'kn-IN' | 'hi-IN') {

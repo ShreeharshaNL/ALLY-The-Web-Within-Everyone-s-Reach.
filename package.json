@@ -1,19 +1,21 @@
 {
-  "name": "relay-monorepo",
+  "name": "ally-monorepo",
   "version": "1.0.0",
   "private": true,
-  "description": "Relay — AI-Powered Accessibility Assistant for Indian Digital Services",
+  "description": "ALLY — The Web, Within Everyone's Reach.",
   "workspaces": [
     "packages/*",
     "apps/*"
   ],
   "scripts": {
-    "dev:web": "npm --workspace=apps/web run dev",
-    "build:web": "npm --workspace=apps/web run build",
-    "dev:ext": "npm --workspace=apps/extension run dev",
-    "build:ext": "npm --workspace=apps/extension run build",
-    "build:all": "npm --workspaces run build",
-    "lint": "npm --workspaces run lint"
+    "build:shared": "npm run build --workspace=@relay/shared-types && npm run build --workspace=@relay/shared-utils",
+    "dev:api": "python -m uvicorn app.main:app --app-dir apps/api --port 8000 --reload",
+    "dev:web": "npm run build:shared && npm --workspace=@relay/web run dev",
+    "dev": "concurrently -n \"API,WEB\" -c \"cyan,magenta\" \"npm run dev:api\" \"npm run dev:web\"",
+    "build:web": "npm run build:shared && npm --workspace=@relay/web run build",
+    "dev:ext": "npm --workspace=@relay/extension run dev",
+    "build:ext": "npm run build:shared && npm --workspace=@relay/extension run build",
+    "build:all": "npm --workspaces run build"
   },
   "keywords": [
     "accessibility",
@@ -24,6 +26,9 @@
     "fastapi",
     "react"
   ],
-  "author": "Relay Team",
-  "license": "MIT"
+  "author": "ALLY Team",
+  "license": "MIT",
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
 }

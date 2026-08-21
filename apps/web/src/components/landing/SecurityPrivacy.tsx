@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, Lock, EyeOff, FileCheck, AlertOctagon, UserCheck } from 'lucide-react';
+import { ShieldCheck, Lock, EyeOff, AlertOctagon, UserCheck } from 'lucide-react';
 import { useAccessibility } from '../../context/AccessibilityContext';
 
 interface SecurityRule {
@@ -19,8 +19,8 @@ export const SecurityPrivacy: React.FC = () => {
       icon: AlertOctagon,
       titleEn: 'Strict Anti-Bypass Guardrails',
       titleKn: 'ಭದ್ರತಾ ಉಲ್ಲಂಘನೆ ರಹಿತ ವ್ಯವಸ್ಥೆ',
-      descEn: 'Relay strictly never bypasses CAPTCHAs, OTPs, login challenges, paywalls, or payment authentication. If detected, Relay automatically pauses and notifies you.',
-      descKn: 'ರಿಲೇ ಕ್ಯಾಪ್ಚಾ ಅಥವಾ ಒಟಿಪಿ ಭದ್ರತೆಯನ್ನು ಎಂದಿಗೂ ಬೈಪಾಸ್ ಮಾಡುವುದಿಲ್ಲ. ಅಂತಹ ಸವಾಲುಗಳು ಬಂದರೆ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ನಿಲ್ಲಿಸಿ ನಿಮಗೆ ತಿಳಿಸುತ್ತದೆ.'
+      descEn: 'ALLY strictly never bypasses CAPTCHAs, OTPs, login challenges, paywalls, or payment authentication. If detected, ALLY automatically pauses and notifies you.',
+      descKn: 'ಅಲೈ ಕ್ಯಾಪ್ಚಾ ಅಥವಾ ಒಟಿಪಿ ಭದ್ರತೆಯನ್ನು ಎಂದಿಗೂ ಬೈಪಾಸ್ ಮಾಡುವುದಿಲ್ಲ. ಅಂತಹ ಸವಾಲುಗಳು ಬಂದರೆ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ನಿಲ್ಲಿಸಿ ನಿಮಗೆ ತಿಳಿಸುತ್ತದೆ.'
     },
     {
       icon: EyeOff,
@@ -40,45 +40,45 @@ export const SecurityPrivacy: React.FC = () => {
       icon: UserCheck,
       titleEn: 'Mandatory Submission Confirmation',
       titleKn: 'ಕಡ್ಡಾಯ ಬಳಕೆದಾರ ಒಪ್ಪಿಗೆ',
-      descEn: 'Relay will never silently submit a form. You receive a complete verbal and visual summary and must provide explicit verbal or button approval.',
-      descKn: 'ನಿಮ್ಮ ಸ್ಪಷ್ಟ ಒಪ್ಪಿಗೆಯಿಲ್ಲದೆ ರಿಲೇ ಯಾವುದೇ ಅರ್ಜಿಯನ್ನು ಸಲ್ಲಿಸುವುದಿಲ್ಲ. ಸಲ್ಲಿಕೆಯ ಮೊದಲು ದೃಢೀಕರಣ ಕಡ್ಡಾಯ.'
+      descEn: 'ALLY will never silently submit a form. You receive a complete verbal and visual summary and must provide explicit verbal or button approval.',
+      descKn: 'ನಿಮ್ಮ ಸ್ಪಷ್ಟ ಒಪ್ಪಿಗೆಯಿಲ್ಲದೆ ಅಲೈ ಯಾವುದೇ ಅರ್ಜಿಯನ್ನು ಸಲ್ಲಿಸುವುದಿಲ್ಲ. ಸಲ್ಲಿಕೆಯ ಮೊದಲು ದೃಢೀಕರಣ ಕಡ್ಡಾಯ.'
     }
   ];
 
   return (
-    <section className="py-20 bg-slate-900 text-white border-b border-slate-800" id="security">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-3xl mx-auto mb-16 space-y-3">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-950 border border-emerald-800 text-emerald-400 text-xs font-semibold">
+    <section className="py-20 bg-[#050914] text-white border-b border-slate-800" id="security">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
+        <div className="text-center max-w-3xl mx-auto space-y-3">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-950 border border-emerald-800 text-emerald-400 text-xs font-mono font-bold">
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Privacy & Security Architecture</span>
+            <span>PRIVACY & SECURITY ARCHITECTURE</span>
           </div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
-            {isKannada ? 'ನಂಬಿಕಸ್ಥ ಮತ್ತು ಸುರಕ್ಷಿತ ಎಐ ತಂತ್ರಜ್ಞಾನ' : 'Security & Ethical AI Principles'}
+          <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-white">
+            {isKannada ? 'ನಂಬಿಕಸ್ಥ ಮತ್ತು ಸುರಕ್ಷಿತ ಎಐ ತಂತ್ರಜ್ಞಾನ' : 'Zero-Bypass Security Principles'}
           </h2>
-          <p className="text-slate-400 text-base">
+          <p className="text-slate-400 text-sm sm:text-base leading-relaxed">
             {isKannada
               ? 'ಬಳಕೆದಾರರ ಸುರಕ್ಷತೆ ಮತ್ತು ನೈತಿಕ ಮಾನದಂಡಗಳನ್ನು ಕಾಪಾಡುವ ಕಟ್ಟುನಿಟ್ಟಾದ ನಿಯಮಗಳು.'
-              : 'Relay is designed to assist, empower, and protect — respecting website integrity and user privacy at all times.'}
+              : 'ALLY is designed to assist, empower, and protect — respecting website integrity and user privacy at all times.'}
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {rules.map((r, idx) => {
             const Icon = r.icon;
             return (
               <div
                 key={idx}
-                className="bg-slate-800/80 rounded-2xl p-7 border border-slate-700/80 hover:border-emerald-500/50 transition flex gap-5"
+                className="bg-slate-900/80 rounded-3xl p-7 border border-slate-800 hover:border-emerald-500/40 transition flex gap-5"
               >
-                <div className="w-12 h-12 rounded-xl bg-slate-900 border border-slate-700 text-emerald-400 flex items-center justify-center shrink-0">
+                <div className="w-12 h-12 rounded-2xl bg-slate-950 border border-slate-800 text-emerald-400 flex items-center justify-center shrink-0 shadow-sm">
                   <Icon className="w-6 h-6" />
                 </div>
-                <div>
-                  <h3 className="text-base font-bold text-white mb-2">
+                <div className="space-y-1.5">
+                  <h3 className="text-base font-bold text-white">
                     {isKannada ? r.titleKn : r.titleEn}
                   </h3>
-                  <p className="text-slate-400 text-xs sm:text-sm leading-relaxed">
+                  <p className="text-slate-400 text-xs leading-relaxed">
                     {isKannada ? r.descKn : r.descEn}
                   </p>
                 </div>
