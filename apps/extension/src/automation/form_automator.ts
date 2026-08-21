@@ -1,8 +1,13 @@
 /**
  * ALLY Form Automator
  * Brand: ALLY — The Web, Within Everyone's Reach.
- * Interacts with webpage inputs safely, updates React/Vue/Angular states,
- * supports radio groups, select dropdown options, and high-visibility focus rings.
+ *
+ * Safe client-side automation driver providing:
+ * 1. Native & React/Vue/Angular controlled component state setters using prototype property descriptors.
+ * 2. High-visibility accessibility focus ring animation for low-vision users.
+ * 3. Dropdown matching by value or text labels.
+ * 4. Radio button group selection from spoken options.
+ * 5. Strictly blocks unconfirmed automated form submissions.
  */
 
 import { TaskStep } from '@relay/shared-types';
@@ -11,7 +16,7 @@ export class FormAutomator {
   private static focusRingEl: HTMLElement | null = null;
 
   /**
-   * Safe entrypoint to execute a single task step
+   * Safe entrypoint to execute a single task step on a target DOM element
    */
   public static async executeStep(step: TaskStep): Promise<{ success: boolean; message: string }> {
     if (!step.elementId) {
@@ -23,7 +28,7 @@ export class FormAutomator {
       return { success: false, message: `Could not locate field "${step.elementLabel}".` };
     }
 
-    // Scroll into view & show focus ring
+    // Scroll into view & draw amber accessibility focus ring
     this.highlightElement(domEl);
 
     try {
@@ -57,11 +62,13 @@ export class FormAutomator {
   }
 
   /**
-   * Sets text value on native or React-controlled input
+   * Sets text value on native or React-controlled input.
+   * Dispatches input, change, and blur events so framework validation reacts immediately.
    */
   private static fillText(el: HTMLInputElement | HTMLTextAreaElement, value: string): { success: boolean; message: string } {
     el.focus();
 
+    // Prototype descriptor setter workaround for React 16+ controlled component tracking
     const nativeSetter = Object.getOwnPropertyDescriptor(
       el.tagName.toLowerCase() === 'textarea' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype,
       'value'
@@ -73,6 +80,7 @@ export class FormAutomator {
       el.value = value;
     }
 
+    // Dispatch synthetic DOM events for two-way binding frameworks
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
     el.dispatchEvent(new FocusEvent('blur', { bubbles: true }));
@@ -81,7 +89,7 @@ export class FormAutomator {
   }
 
   /**
-   * Selects an option from a <select> dropdown with text or value matching
+   * Selects an option from a <select> dropdown by matching text, value, or colloquial synonyms
    */
   private static selectDropdown(el: HTMLSelectElement, valueOrText: string): { success: boolean; message: string } {
     el.focus();
@@ -118,7 +126,7 @@ export class FormAutomator {
   }
 
   /**
-   * Toggles checkbox
+   * Toggles native checkbox state and dispatches reactivity events
    */
   private static toggleCheckbox(el: HTMLInputElement, checked: boolean): { success: boolean; message: string } {
     el.focus();
@@ -131,7 +139,7 @@ export class FormAutomator {
   }
 
   /**
-   * Selects a radio button from a radio group based on value / label
+   * Selects a radio button from a radio group based on value / label matching
    */
   private static selectRadio(el: HTMLElement, targetValue: string): { success: boolean; message: string } {
     const valLower = targetValue.toLowerCase().trim();
@@ -188,7 +196,7 @@ export class FormAutomator {
   }
 
   /**
-   * Visual focus ring highlight
+   * Draws a glowing high-visibility focus ring around the currently focused field
    */
   public static highlightElement(el: HTMLElement, color: string = '#f59e0b') {
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -215,6 +223,9 @@ export class FormAutomator {
     this.focusRingEl.style.display = 'block';
   }
 
+  /**
+   * Clears the visual focus ring
+   */
   public static clearHighlight() {
     if (this.focusRingEl) {
       this.focusRingEl.style.display = 'none';

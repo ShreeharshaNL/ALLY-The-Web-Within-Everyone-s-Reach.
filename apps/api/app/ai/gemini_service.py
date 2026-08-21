@@ -1,3 +1,10 @@
+"""
+ALLY AI Intelligence Service
+Handles conversational intent understanding, task plan generation,
+Indian language transliterations (Kannada / English), and legal text simplification.
+Integrates Google Gemini 1.5 Flash with fallback rule-based reasoning engines.
+"""
+
 import json
 import re
 from typing import Dict, Any, List, Optional
@@ -24,6 +31,10 @@ FIELD_PROMPTS_KN = {
 }
 
 def classify_field_semantic(label: str, name: str = "", placeholder: str = "", el_type: str = "") -> str:
+    """
+    Classifies a form field into standard semantic citizen categories (name, dob, phone, etc.)
+    using label matching and HTML type heuristics.
+    """
     combined = f"{label} {name} {placeholder} {el_type}".lower()
     if any(k in combined for k in ["full name", "applicant name", "candidate name", "name"]) and not any(k in combined for k in ["father", "mother", "district"]):
         return "full_name"
@@ -50,11 +61,16 @@ def classify_field_semantic(label: str, name: str = "", placeholder: str = "", e
     return "general"
 
 class AIService:
+    """
+    AI Reasoning service providing intent classification, task planning,
+    and text simplification using Google Gemini with fallback offline logic.
+    """
     def __init__(self):
         self.api_key = settings.GEMINI_API_KEY
         self.model_name = settings.GEMINI_MODEL
         self.client = None
         
+        # Initialize Google Generative AI client if API key is provided
         if self.api_key:
             try:
                 import google.generativeai as genai
@@ -64,6 +80,9 @@ class AIService:
                 print(f"[ALLY AI] Gemini init warning: {e}. Falling back to rule-based engine.")
 
     async def understand_intent(self, transcript: str, language: str = "en-IN", page_context: Optional[Dict[str, Any]] = None) -> UnderstandIntentResponse:
+        """
+        Parses user spoken utterance to classify user intent (e.g. fill_form, read_page, explain_page, switch_language).
+        """
         t_clean = transcript.strip().lower()
         
         # 1. Switch language intent
@@ -194,6 +213,10 @@ class AIService:
         profile_data: Optional[Dict[str, Any]] = None,
         language: str = "en-IN"
     ) -> CreateTaskPlanResponse:
+        """
+        Creates a sequential, accessible TaskPlan containing step-by-step guidance prompts,
+        profile auto-fill mapping, dropdown option previews, and a mandatory confirmation barrier.
+        """
         form_elements = [el for el in elements if el.type not in ['heading', 'paragraph', 'link', 'unknown', 'button']]
         
         steps: List[TaskStepSchema] = []
@@ -210,7 +233,7 @@ class AIService:
             elif el.type == "radio":
                 action_type = "select_radio"
             
-            # Check if auto-fillable from profile
+            # Match against citizen profile data locally
             profile_val = None
             if semantic_type == "full_name" and profile.get("fullName"):
                 profile_val = profile.get("fullName")
@@ -316,6 +339,9 @@ class AIService:
         )
 
     async def explain_content(self, content: str, context: Optional[str] = None, language: str = "en-IN") -> ExplainContentResponse:
+        """
+        Translates difficult legal and administrative statutory text into plain, friendly language in English or Kannada.
+        """
         if self.client:
             try:
                 prompt = f"""
@@ -367,6 +393,9 @@ class AIService:
         options: Optional[List[str]] = None,
         language: str = "en-IN"
     ) -> ExtractFieldsResponse:
+        """
+        Extracts and normalizes field values from spoken user utterances.
+        """
         val = user_utterance.strip()
         
         # Date parsing

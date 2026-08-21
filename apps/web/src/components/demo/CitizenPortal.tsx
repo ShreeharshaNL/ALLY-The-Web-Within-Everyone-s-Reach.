@@ -1,3 +1,10 @@
+/**
+ * Citizen Services Portal (Interactive Test & Demo Environment)
+ * Simulates a realistic Indian e-Governance portal (e.g. Karnataka Seva Sindhu / Revenue Department)
+ * with complex multi-field applications, dropdown selections, radio groups, statutory clauses,
+ * input validations, and acknowledgment slip generation.
+ */
+
 import React, { useState } from 'react';
 import { FileText, ShieldAlert, CheckCircle, AlertTriangle, Building, Award, Calendar, HelpCircle, Download, Check } from 'lucide-react';
 import { isValidIndianPhone, isValidIndianPinCode, isValidEmail } from '@relay/shared-utils';
