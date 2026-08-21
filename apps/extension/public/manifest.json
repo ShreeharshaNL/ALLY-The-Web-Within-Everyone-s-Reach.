@@ -1,0 +1,47 @@
+{
+  "manifest_version": 3,
+  "name": "Relay — AI Accessibility Assistant",
+  "version": "1.0.0",
+  "description": "Voice-first accessibility companion and intelligent navigator for Indian digital services.",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "Relay Accessibility Assistant (Alt+R)"
+  },
+  "options_page": "src/options/options.html",
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "activate-relay": {
+      "suggested_key": {
+        "default": "Alt+R",
+        "mac": "Alt+R"
+      },
+      "description": "Activate Relay Voice Accessibility Assistant"
+    },
+    "toggle-voice": {
+      "suggested_key": {
+        "default": "Alt+V",
+        "mac": "Alt+V"
+      },
+      "description": "Toggle Voice Listening Mode"
+    }
+  }
+}

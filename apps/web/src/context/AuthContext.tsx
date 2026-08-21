@@ -1,0 +1,94 @@
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import { api } from '../services/api';
+import { UserProfile } from '@relay/shared-types';
+
+interface AuthContextType {
+  user: any | null;
+  profile: UserProfile | null;
+  loading: boolean;
+  login: (email?: string, name?: string) => Promise<void>;
+  googleLogin: (credential: string) => Promise<void>;
+  logout: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [user, setUser] = useState<any | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+
+  const checkAuth = async () => {
+    const token = localStorage.getItem('relay_token');
+    if (!token) {
+      setLoading(false);
+      return;
+    }
+    try {
+      const u = await api.auth.getMe();
+      setUser(u);
+      const p = await api.profile.get();
+      setProfile(p);
+    } catch (e) {
+      localStorage.removeItem('relay_token');
+      setUser(null);
+      setProfile(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    checkAuth();
+  }, []);
+
+  const login = async (email?: string, name?: string) => {
+    setLoading(true);
+    try {
+      const res = await api.auth.mockLogin(email, name);
+      setUser(res.user);
+      const p = await api.profile.get();
+      setProfile(p);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const googleLogin = async (credential: string) => {
+    setLoading(true);
+    try {
+      const res = await api.auth.googleLogin(credential);
+      setUser(res.user);
+      const p = await api.profile.get();
+      setProfile(p);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const logout = async () => {
+    await api.auth.logout();
+    setUser(null);
+    setProfile(null);
+  };
+
+  const refreshProfile = async () => {
+    try {
+      const p = await api.profile.get();
+      setProfile(p);
+    } catch (e) {}
+  };
+
+  return (
+    <AuthContext.Provider value={{ user, profile, loading, login, googleLogin, logout, refreshProfile }}>
+      {children}
+    </AuthContext.Provider>
+  );
+};
+
+export const useAuth = () => {
+  const context = useContext(AuthContext);
+  if (!context) throw new Error('useAuth must be used within an AuthProvider');
+  return context;
+};

@@ -1,0 +1,29 @@
+{
+  "name": "relay-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Relay — AI-Powered Accessibility Assistant for Indian Digital Services",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:web": "npm --workspace=apps/web run dev",
+    "build:web": "npm --workspace=apps/web run build",
+    "dev:ext": "npm --workspace=apps/extension run dev",
+    "build:ext": "npm --workspace=apps/extension run build",
+    "build:all": "npm --workspaces run build",
+    "lint": "npm --workspaces run lint"
+  },
+  "keywords": [
+    "accessibility",
+    "ai",
+    "voice-assistant",
+    "indian-languages",
+    "chrome-extension",
+    "fastapi",
+    "react"
+  ],
+  "author": "Relay Team",
+  "license": "MIT"
+}
