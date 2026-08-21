@@ -1,5 +1,5 @@
-import React from 'react';
-import { Eye, Headphones, Volume2, Sparkles, Keyboard, ShieldCheck } from 'lucide-react';
+import React, { useState } from 'react';
+import { Eye, Headphones, Volume2, Sparkles, Keyboard, ShieldCheck, Sun, Moon, Maximize2 } from 'lucide-react';
 import { useAccessibility } from '../../context/AccessibilityContext';
 
 interface FeatureItem {
@@ -12,8 +12,11 @@ interface FeatureItem {
 }
 
 export const AccessibilityShowcase: React.FC = () => {
-  const { preferences, speak } = useAccessibility();
+  const { preferences, toggleHighContrast, toggleLargeText, speak } = useAccessibility();
   const isKannada = preferences.preferredSpeechLang === 'kn-IN';
+
+  const [previewContrast, setPreviewContrast] = useState(false);
+  const [previewZoom, setPreviewZoom] = useState(false);
 
   const features: FeatureItem[] = [
     {
@@ -51,10 +54,10 @@ export const AccessibilityShowcase: React.FC = () => {
   ];
 
   return (
-    <section className="py-20 bg-[#070d1e] text-white border-b border-slate-800" id="features">
+    <section className="py-20 bg-[#060b18] text-white border-b border-slate-800 relative overflow-hidden" id="features">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
         <div className="text-center max-w-3xl mx-auto space-y-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950 border border-emerald-800 text-emerald-400 text-xs font-bold font-mono">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-950 border border-emerald-800 text-emerald-400 text-xs font-bold font-mono">
             <Eye className="w-3.5 h-3.5" />
             <span>INCLUSIVE BY DESIGN</span>
           </div>
@@ -63,13 +66,13 @@ export const AccessibilityShowcase: React.FC = () => {
           </h2>
           <p className="text-slate-400 text-sm sm:text-base leading-relaxed">
             {isKannada
-              ? 'ಪ್ರತಿಯೊಬ್ಬರೂ ಡಿಜಿಟಲ್ ಭಾರತದ ಸೇವೆಗಳನ್ನು ಸಮಾನವಾಗಿ ಮತ್ತು ಸುಲಭವಾಗಿ ಬಳಸಲು ಅನುವು ಮಾಡಿಕೊಡುವ ಪ್ರಮುಖ ಪರಿಕರಗಳು.'
-              : 'ALLY is an end-to-end accessibility assistant engineered from the ground up for full assistive compliance and digital dignity.'}
+              ? 'ಪ್ರತಿಯೊಬ್ಬರೂ ಡಿಜಿಟಲ್ ಭಾರತದ ಸೇವೆಗಳನ್ನು ಸಮಾನವಾಗಿ ಮತ್ತು ಗೌರವಯುತವಾಗಿ ಬಳಸಲು ಅನುವು ಮಾಡಿಕೊಡುವ ಪ್ರಮುಖ ಪರಿಕರಗಳು.'
+              : 'ALLY is an end-to-end accessibility assistant engineered from the ground up for assistive compliance and digital dignity.'}
           </p>
         </div>
 
-        {/* Feature Cards Grid & Authentic Senior Citizen Photo */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        {/* Feature Cards Grid & Live Accessibility Simulator Bento */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
           {/* Left Cards (7 Cols) */}
           <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
             {features.map((feat, idx) => {
@@ -110,13 +113,85 @@ export const AccessibilityShowcase: React.FC = () => {
             })}
           </div>
 
-          {/* Right Column (Authentic Senior Citizen Photo) */}
-          <div className="lg:col-span-5 rounded-3xl overflow-hidden border border-slate-800 shadow-2xl bg-slate-900 group">
-            <img
-              src="/assets/elder-inclusion.jpg"
-              alt="Elderly Indian grandfather using voice assistant with granddaughter"
-              className="w-full h-[380px] sm:h-[440px] object-cover object-center group-hover:scale-105 transition duration-700"
-            />
+          {/* Right Column: Live Interactive Assistive Filter Simulator (5 Cols) */}
+          <div className="lg:col-span-5 rounded-3xl bg-slate-900/90 border border-slate-800 p-6 flex flex-col justify-between space-y-6">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-mono font-bold text-emerald-400 uppercase tracking-wider">
+                  Interactive Assistive Sandbox
+                </span>
+                <span className="text-[10px] font-mono text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
+                  Live Preview
+                </span>
+              </div>
+              <h3 className="text-lg font-bold text-white">Assistive View Simulation</h3>
+              <p className="text-xs text-slate-400">
+                Toggle high-contrast outlines and large typography scaling in real-time.
+              </p>
+            </div>
+
+            {/* Simulated Form Card with dynamic toggle state */}
+            <div
+              className={`rounded-2xl p-5 border transition-all ${
+                previewContrast
+                  ? 'bg-black border-amber-400 ring-4 ring-amber-400/30'
+                  : 'bg-slate-950 border-slate-800'
+              }`}
+            >
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className={previewContrast ? 'text-amber-400 font-black' : 'text-emerald-400 font-bold'}>
+                    Aadhaar Verification Field
+                  </span>
+                  <span className={`text-[10px] font-mono px-2 py-0.5 rounded ${previewContrast ? 'bg-amber-400 text-black font-bold' : 'bg-slate-800 text-slate-300'}`}>
+                    Active Focus
+                  </span>
+                </div>
+
+                <div
+                  className={`p-3 rounded-xl border font-mono ${
+                    previewZoom ? 'text-sm' : 'text-xs'
+                  } ${
+                    previewContrast
+                      ? 'border-amber-400 bg-slate-900 text-white font-bold'
+                      : 'border-slate-700 bg-slate-900/60 text-slate-300'
+                  }`}
+                >
+                  5489 •••• •••• 1204
+                </div>
+
+                <div className={`text-[11px] ${previewContrast ? 'text-amber-300 font-semibold' : 'text-slate-500'}`}>
+                  "ALLY Screen-Reader is reading: Enter your 12-digit Aadhaar number."
+                </div>
+              </div>
+            </div>
+
+            {/* Controls */}
+            <div className="grid grid-cols-2 gap-3 pt-2">
+              <button
+                onClick={() => setPreviewContrast(!previewContrast)}
+                className={`py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+                  previewContrast
+                    ? 'bg-amber-400 text-black font-black'
+                    : 'bg-slate-800 hover:bg-slate-700 text-white border border-slate-700'
+                }`}
+              >
+                <Sun className="w-3.5 h-3.5" />
+                <span>{previewContrast ? 'Contrast: ON' : 'Toggle High Contrast'}</span>
+              </button>
+
+              <button
+                onClick={() => setPreviewZoom(!previewZoom)}
+                className={`py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+                  previewZoom
+                    ? 'bg-emerald-500 text-black font-black'
+                    : 'bg-slate-800 hover:bg-slate-700 text-white border border-slate-700'
+                }`}
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>{previewZoom ? 'Zoom: 115%' : 'Toggle Large Text'}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
