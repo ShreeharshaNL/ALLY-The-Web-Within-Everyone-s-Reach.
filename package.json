@@ -8,8 +8,9 @@
     "apps/*"
   ],
   "scripts": {
-    "dev:web": "npm --workspace=apps/web run dev",
-    "build:web": "npm --workspace=apps/web run build",
+    "build:shared": "npm run build --workspace=packages/shared-types && npm run build --workspace=packages/shared-utils",
+    "dev:web": "npm run build:shared && npm --workspace=apps/web run dev",
+    "build:web": "npm run build:shared && npm --workspace=apps/web run build",
     "dev:ext": "npm --workspace=apps/extension run dev",
     "build:ext": "npm --workspace=apps/extension run build",
     "build:all": "npm --workspaces run build",

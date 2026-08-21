@@ -104,11 +104,11 @@ API Documentation will be live at `http://localhost:8000/docs`.
 ### 3. Frontend Dashboard & Demo Setup
 
 ```bash
-# From the repository root (CodeFury/)
+# From the repository root (ALLY/)
 npm install
 
 # Start the React web application
-npm --workspace=@relay/web run dev
+npm run dev:web
 ```
 Open `http://localhost:5173` in Google Chrome to access:
 - **Landing Page**: `http://localhost:5173/`
