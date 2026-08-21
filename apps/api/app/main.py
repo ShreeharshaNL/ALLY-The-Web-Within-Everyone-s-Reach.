@@ -1,3 +1,15 @@
+"""
+ALLY Backend API Service
+Tagline: "The Web, Within Everyone's Reach."
+
+FastAPI entrypoint providing REST endpoints for:
+- Google OAuth 2.0 and JWT user session management
+- Page & form DOM structure analysis with anti-bypass security detection
+- Gemini AI task planning, legal jargon simplification, and intent understanding
+- Citizen profile, accessibility preferences, and GDPR-compliant privacy management
+- Task session audit logging with automatic PII masking
+"""
+
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,11 +24,13 @@ from app.speech.routes import router as speech_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Initialize DB tables on startup
+    """
+    Application lifespan manager:
+    Initializes database tables on startup and cleans up connection pools on shutdown.
+    """
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield
-    # Shutdown logic if any
     await engine.dispose()
 
 app = FastAPI(
@@ -26,7 +40,8 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# CORS Configuration
+# Cross-Origin Resource Sharing (CORS) Middleware
+# Enables communication with Vite web client, localhost dev environments, and Chrome Extension Manifest V3
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -35,7 +50,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include Routers
+# API Version 1 Route Registrations
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(users_router, prefix="/api/v1")
 app.include_router(analysis_router, prefix="/api/v1")
@@ -45,6 +60,7 @@ app.include_router(speech_router, prefix="/api/v1")
 
 @app.get("/")
 async def root():
+    """Root metadata endpoint verifying service availability and documentation path"""
     return {
         "name": "ALLY API",
         "tagline": "The Web, Within Everyone's Reach.",
@@ -55,4 +71,5 @@ async def root():
 
 @app.get("/health")
 async def health():
+    """Liveness probe health check for monitoring and container orchestration"""
     return {"status": "healthy"}

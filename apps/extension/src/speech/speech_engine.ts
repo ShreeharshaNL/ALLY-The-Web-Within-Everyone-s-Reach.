@@ -1,7 +1,12 @@
 /**
- * Relay Speech Engine
- * Enhanced STT with silence debouncing, speech pause detection,
- * collision avoidance during TTS playback, and Indian voice support.
+ * ALLY Speech Engine
+ * Brand: ALLY — The Web, Within Everyone's Reach.
+ *
+ * Core audio intelligence managing:
+ * 1. Continuous Speech Recognition (Web Speech STT) with dynamic 1.4s silence debouncing.
+ * 2. Speech Synthesis (TTS) with Indian English (en-IN) and native Kannada (kn-IN) voices.
+ * 3. Audio collision prevention: Automatically mutes microphone during assistant voice prompts.
+ * 4. Synthesized accessible Web Audio chimes for start/stop auditory cues.
  */
 
 export class SpeechEngine {
@@ -9,7 +14,7 @@ export class SpeechEngine {
   private static isListening: boolean = false;
   private static isSpeaking: boolean = false;
   private static activeLanguage: 'en-IN' | 'kn-IN' | 'hi-IN' = 'en-IN';
-  private static speechRate: number = 0.92; // Slightly calibrated pace for high clarity
+  private static speechRate: number = 0.92; // Calibrated rate for optimal conversational comprehension
   private static speechPitch: number = 1.0;
   private static lastSpokenText: string = '';
   private static audioCtx: AudioContext | null = null;
@@ -17,7 +22,8 @@ export class SpeechEngine {
   private static accumulatedTranscript: string = '';
 
   /**
-   * Initializes Speech Recognition with continuous listening and silence debouncing
+   * Initializes Speech Recognition with continuous listening and silence debouncing.
+   * Prevents premature truncation of multi-word user answers.
    */
   public static initSTT(
     onResult: (transcript: string, isFinal: boolean) => void,
@@ -50,7 +56,7 @@ export class SpeechEngine {
     };
 
     this.recognition.onresult = (event: any) => {
-      // If Relay is speaking, ignore incoming mic audio to prevent self-triggering
+      // If ALLY is speaking, ignore microphone input to prevent feedback loops
       if (this.isSpeaking) return;
 
       let currentInterim = '';
@@ -66,15 +72,14 @@ export class SpeechEngine {
       const activeText = (this.accumulatedTranscript + ' ' + currentInterim).trim();
       if (!activeText) return;
 
-      // Report live interim transcript for responsive UI feedback
+      // Provide live transcript update for user feedback
       onResult(activeText, false);
 
-      // Clear any pending silence timer
+      // Debounce silence timer: wait 1.4s of silence before finalizing utterance
       if (this.silenceTimer) {
         clearTimeout(this.silenceTimer);
       }
 
-      // Wait for 1.4 seconds of silence before finalizing the complete sentence
       this.silenceTimer = setTimeout(() => {
         const finalUtterance = (this.accumulatedTranscript + ' ' + currentInterim).trim();
         if (finalUtterance.length > 0) {
@@ -86,7 +91,7 @@ export class SpeechEngine {
     };
 
     this.recognition.onerror = (event: any) => {
-      if (event.error === 'no-speech') return; // Natural silence, do not fail
+      if (event.error === 'no-speech') return; // Silence is normal, ignore
       this.isListening = false;
       if (onStateChange) onStateChange(false);
       onError(event.error || 'Speech recognition error');
@@ -98,8 +103,11 @@ export class SpeechEngine {
     };
   }
 
+  /**
+   * Starts speech recognition safely if assistant is not currently speaking
+   */
   public static startListening() {
-    if (this.isSpeaking) return; // Do not start mic while assistant is speaking
+    if (this.isSpeaking) return;
 
     if (this.recognition && !this.isListening) {
       try {
@@ -107,11 +115,14 @@ export class SpeechEngine {
         this.recognition.lang = this.activeLanguage;
         this.recognition.start();
       } catch (e) {
-        // Recognition may already be starting
+        // Recognition might be in startup state
       }
     }
   }
 
+  /**
+   * Stops listening and clears pending silence timers
+   */
   public static stopListening() {
     if (this.silenceTimer) {
       clearTimeout(this.silenceTimer);
@@ -126,7 +137,7 @@ export class SpeechEngine {
   }
 
   /**
-   * Text-to-Speech synthesizer with collision prevention
+   * Speaks given text using SpeechSynthesis with automatic voice selection and collision avoidance
    */
   public static speak(text: string, lang?: 'en-IN' | 'kn-IN' | 'hi-IN'): Promise<void> {
     return new Promise((resolve) => {
@@ -135,7 +146,7 @@ export class SpeechEngine {
         return;
       }
 
-      // Mute/stop microphone while assistant is speaking
+      // Stop listening to prevent hearing own voice
       this.stopListening();
       window.speechSynthesis.cancel();
       this.isSpeaking = true;
@@ -147,7 +158,7 @@ export class SpeechEngine {
       utterance.rate = this.speechRate;
       utterance.pitch = this.speechPitch;
 
-      // Select matching voice
+      // Select matching regional voice
       const voices = window.speechSynthesis.getVoices();
       const matchedVoice = voices.find(v => v.lang.includes(targetLang) || (targetLang === 'kn-IN' && (v.lang.includes('kn') || v.name.toLowerCase().includes('kannada'))));
       if (matchedVoice) {
@@ -166,12 +177,18 @@ export class SpeechEngine {
     });
   }
 
+  /**
+   * Repeats the most recently spoken assistant utterance
+   */
   public static repeatLast(): void {
     if (this.lastSpokenText) {
       this.speak(this.lastSpokenText);
     }
   }
 
+  /**
+   * Stops ongoing speech synthesis immediately
+   */
   public static stopSpeaking(): void {
     this.isSpeaking = false;
     if (window.speechSynthesis) {
@@ -179,6 +196,9 @@ export class SpeechEngine {
     }
   }
 
+  /**
+   * Updates active speech language
+   */
   public static setLanguage(lang: 'en-IN' | 'kn-IN' | 'hi-IN') {
     this.activeLanguage = lang;
     if (this.recognition) {
@@ -198,6 +218,9 @@ export class SpeechEngine {
     this.speechPitch = Math.max(0.6, Math.min(1.4, pitch));
   }
 
+  /**
+   * Plays accessible auditory cues (chimes) for state transitions
+   */
   private static playChime(type: 'start' | 'stop' | 'success') {
     try {
       if (!this.audioCtx) {
