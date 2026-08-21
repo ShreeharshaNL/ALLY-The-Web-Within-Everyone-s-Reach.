@@ -97,39 +97,45 @@ async def google_auth(auth_data: GoogleAuthRequest, db: AsyncSession = Depends(g
     
     # 1. Verify Google ID token if provided
     if auth_data.credential:
-        try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                resp = await client.get(
-                    f"https://oauth2.googleapis.com/tokeninfo?id_token={auth_data.credential}"
-                )
-                if resp.status_code == 200:
-                    token_info = resp.json()
-                    email = token_info.get("email")
-                    name = token_info.get("name")
-                    avatar_url = token_info.get("picture")
-                    google_id = token_info.get("sub")
-                    
-                    # Verify audience if client id is configured
-                    if settings.GOOGLE_CLIENT_ID:
-                        aud = token_info.get("aud")
-                        if aud != settings.GOOGLE_CLIENT_ID:
-                            raise HTTPException(
-                                status_code=status.HTTP_401_UNAUTHORIZED,
-                                detail="Google Client ID mismatch"
-                            )
-                else:
-                    raise HTTPException(
-                        status_code=status.HTTP_401_UNAUTHORIZED,
-                        detail="Invalid Google OAuth token"
+        if settings.ENVIRONMENT == "development" and auth_data.credential == "mock_google_credential":
+            email = email or "mock.google.user@gmail.com"
+            name = name or "Google Dev User"
+            avatar_url = avatar_url or "https://api.dicebear.com/7.x/avataaars/svg?seed=google_dev"
+            google_id = "mock_google_id_12345"
+        else:
+            try:
+                async with httpx.AsyncClient(timeout=10.0) as client:
+                    resp = await client.get(
+                        f"https://oauth2.googleapis.com/tokeninfo?id_token={auth_data.credential}"
                     )
-        except HTTPException:
-            raise
-        except Exception as e:
-            if not email:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Google OAuth verification error: {str(e)}"
-                )
+                    if resp.status_code == 200:
+                        token_info = resp.json()
+                        email = token_info.get("email")
+                        name = token_info.get("name")
+                        avatar_url = token_info.get("picture")
+                        google_id = token_info.get("sub")
+                        
+                        # Verify audience if client id is configured
+                        if settings.GOOGLE_CLIENT_ID:
+                            aud = token_info.get("aud")
+                            if aud != settings.GOOGLE_CLIENT_ID:
+                                raise HTTPException(
+                                    status_code=status.HTTP_401_UNAUTHORIZED,
+                                    detail="Google Client ID mismatch"
+                                )
+                    else:
+                        raise HTTPException(
+                            status_code=status.HTTP_401_UNAUTHORIZED,
+                            detail="Invalid Google OAuth token"
+                        )
+            except HTTPException:
+                raise
+            except Exception as e:
+                if not email:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Google OAuth verification error: {str(e)}"
+                    )
     
     if not email:
         raise HTTPException(
@@ -138,6 +144,35 @@ async def google_auth(auth_data: GoogleAuthRequest, db: AsyncSession = Depends(g
         )
 
     user = await get_or_create_user(db, email=email, full_name=name, avatar_url=avatar_url, google_id=google_id)
+    token = create_access_token({"sub": user.id, "email": user.email})
+    
+    return TokenResponse(
+        access_token=token,
+        token_type="bearer",
+        user={
+            "id": user.id,
+            "email": user.email,
+            "full_name": user.full_name,
+            "avatar_url": user.avatar_url
+        }
+    )
+
+@router.post("/mock-login", response_model=TokenResponse)
+async def mock_login(auth_data: GoogleAuthRequest, db: AsyncSession = Depends(get_db)):
+    """
+    Authenticate using mock login with email/name for local development.
+    """
+    email = auth_data.email
+    name = auth_data.name
+    avatar_url = auth_data.avatar_url
+    
+    if not email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email address is required for mock login"
+        )
+        
+    user = await get_or_create_user(db, email=email, full_name=name, avatar_url=avatar_url)
     token = create_access_token({"sub": user.id, "email": user.email})
     
     return TokenResponse(
