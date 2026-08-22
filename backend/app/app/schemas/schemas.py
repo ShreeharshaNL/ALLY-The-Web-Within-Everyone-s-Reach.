@@ -112,6 +112,11 @@ class ExtractDocumentFieldsRequest(BaseModel):
     image_base64: str
     id_type_hint: Optional[str] = "Aadhaar"
 
+class SelectOptionSchema(BaseModel):
+    value: str
+    text: str
+    selected: Optional[bool] = False
+
 class ExtractDocumentFieldsResponse(BaseModel):
     fullName: str
     dob: str
@@ -119,9 +124,6 @@ class ExtractDocumentFieldsResponse(BaseModel):
     idNumber: str
     idType: str
     confidence: int
-    value: str
-    text: str
-    selected: Optional[bool] = False
 
 class AnalyzedElementSchema(BaseModel):
     id: str
