@@ -8,6 +8,15 @@ from sqlalchemy.future import select
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.user import User
+from passlib.context import CryptContext
+
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    return pwd_context.verify(plain_password, hashed_password)
+
+def get_password_hash(password: str) -> str:
+    return pwd_context.hash(password)
 
 security_bearer = HTTPBearer(auto_error=False)
 

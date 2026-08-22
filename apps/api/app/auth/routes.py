@@ -14,10 +14,109 @@ from app.models.user import User
 from app.models.profile import Profile
 from app.models.accessibility import AccessibilityPreference
 from app.models.privacy import PrivacyPreference
-from app.schemas.schemas import GoogleAuthRequest, GoogleOAuthCodeRequest, TokenResponse, UserResponse
-from app.auth.security import create_access_token, get_current_user
+from app.schemas.schemas import GoogleAuthRequest, GoogleOAuthCodeRequest, TokenResponse, UserResponse, UserRegisterRequest, UserLoginRequest
+from app.auth.security import create_access_token, get_current_user, verify_password, get_password_hash
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+@router.post("/register", response_model=TokenResponse)
+async def register(payload: UserRegisterRequest, db: AsyncSession = Depends(get_db)):
+    """
+    Registers a new citizen user using email and password, creates default profiles, and issues a JWT token.
+    """
+    result = await db.execute(select(User).where(User.email == payload.email))
+    existing_user = result.scalars().first()
+    if existing_user:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="User with this email is already registered."
+        )
+
+    hashed = get_password_hash(payload.password)
+    user = User(
+        email=payload.email,
+        full_name=payload.full_name or payload.email.split("@")[0].replace(".", " ").title(),
+        avatar_url=f"https://api.dicebear.com/7.x/avataaars/svg?seed={payload.email}",
+        hashed_password=hashed
+    )
+    db.add(user)
+    await db.flush()
+
+    # Initialize citizen profile
+    profile = Profile(
+        user_id=user.id,
+        full_name=user.full_name,
+        email=user.email,
+        state="Karnataka",
+        preferred_language="en-IN"
+    )
+    db.add(profile)
+
+    # Initialize default accessibility preferences
+    accessibility = AccessibilityPreference(
+        user_id=user.id,
+        high_contrast=False,
+        large_text=False,
+        voice_speed=0.92,
+        voice_pitch=1.0,
+        preferred_speech_lang="en-IN",
+        auto_read_page_on_load=False,
+        show_focus_ring=True,
+        focus_ring_color="#f59e0b",
+        audio_feedback_enabled=True,
+        keyboard_shortcuts_enabled=True
+    )
+    db.add(accessibility)
+
+    # Initialize privacy preferences
+    privacy = PrivacyPreference(
+        user_id=user.id,
+        allow_local_profile_cache=True,
+        mask_sensitive_logs=True,
+        collect_analytics=False,
+        auto_delete_session_after_hours=24
+    )
+    db.add(privacy)
+    await db.commit()
+    await db.refresh(user)
+
+    jwt_token = create_access_token({"sub": user.id, "email": user.email})
+    return TokenResponse(
+        access_token=jwt_token,
+        token_type="bearer",
+        user={
+            "id": user.id,
+            "email": user.email,
+            "full_name": user.full_name,
+            "avatar_url": user.avatar_url
+        }
+    )
+
+@router.post("/login", response_model=TokenResponse)
+async def login(payload: UserLoginRequest, db: AsyncSession = Depends(get_db)):
+    """
+    Authenticates a user via email and password, issuing a JWT access token upon success.
+    """
+    result = await db.execute(select(User).where(User.email == payload.email))
+    user = result.scalars().first()
+    if not user or not user.hashed_password or not verify_password(payload.password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect email or password."
+        )
+
+    jwt_token = create_access_token({"sub": user.id, "email": user.email})
+    return TokenResponse(
+        access_token=jwt_token,
+        token_type="bearer",
+        user={
+            "id": user.id,
+            "email": user.email,
+            "full_name": user.full_name,
+            "avatar_url": user.avatar_url
+        }
+    )
+
 
 async def get_or_create_user(db: AsyncSession, email: str, full_name: str = None, avatar_url: str = None, google_id: str = None) -> User:
     """

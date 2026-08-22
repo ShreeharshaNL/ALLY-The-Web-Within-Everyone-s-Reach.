@@ -9,6 +9,8 @@ interface AuthContextType {
   loginWithGoogleRedirect: () => Promise<void>;
   exchangeGoogleCode: (code: string, redirectUri?: string) => Promise<void>;
   googleLogin: (credential: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
+  register: (email: string, password: string, fullName?: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -75,6 +77,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const login = async (email: string, password: string) => {
+    setLoading(true);
+    try {
+      const res = await api.auth.login(email, password);
+      setUser(res.user);
+      const p = await api.profile.get();
+      setProfile(p);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const register = async (email: string, password: string, fullName?: string) => {
+    setLoading(true);
+    try {
+      const res = await api.auth.register(email, password, fullName);
+      setUser(res.user);
+      const p = await api.profile.get();
+      setProfile(p);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const logout = async () => {
     await api.auth.logout();
     setUser(null);
@@ -97,6 +123,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginWithGoogleRedirect,
         exchangeGoogleCode,
         googleLogin,
+        login,
+        register,
         logout,
         refreshProfile
       }}

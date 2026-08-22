@@ -17,6 +17,36 @@ export class FormAutomator {
   private static currentHighlightedEl: HTMLElement | null = null;
 
   /**
+   * Directly executes field fill actions received from the WebSocket,
+   * setting value, dispatching synthetic events, and highlighting.
+   */
+  public static async executeAction(action: { type: string; targetId: string; value: string }): Promise<void> {
+    const element = document.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+      `[data-relay-id="${action.targetId}"]`
+    ) || document.getElementById(action.targetId) as any;
+
+    if (!element) {
+      console.warn(`Element not found for targetId: ${action.targetId}`);
+      return;
+    }
+
+    // Set element values directly
+    element.value = action.value;
+
+    // Dispatch synthetic events so reactive frameworks register changes
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+    element.dispatchEvent(new Event('change', { bubbles: true }));
+
+    // Apply visual highlight via boxShadow (non-overlapping CSS outline/shadow)
+    const originalBoxShadow = element.style.boxShadow;
+    element.style.boxShadow = '0 0 0 4px #fbbf24';
+
+    setTimeout(() => {
+      element.style.boxShadow = originalBoxShadow;
+    }, 2000);
+  }
+
+  /**
    * Safe entrypoint to execute a single task step on a target DOM element
    */
   public static async executeStep(step: TaskStep): Promise<{ success: boolean; message: string }> {
