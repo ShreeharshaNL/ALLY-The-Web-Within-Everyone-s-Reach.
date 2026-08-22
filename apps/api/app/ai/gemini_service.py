@@ -465,6 +465,63 @@ Return ONLY JSON:
         Dynamically extracts and maps form field values from a citizen's spoken voice command.
         Understands natural English, Kannada, Hindi, and transliterated speech with hybrid AI + NLP engine.
         """
+        t = transcript.strip()
+        tl = t.lower()
+        is_kn = language == "kn-IN" or any(c in t for c in ['ನನ್ನ', 'ಹೆಸರು', 'ದಿನಾಂಕ', 'ವಿಳಾಸ', 'ಗಂಡು', 'ಹೆಣ್ಣು', 'ಮೊಬೈಲ್', 'ಸಾಕು', 'ನಿಲ್ಲಿಸಿ', 'ಸಲ್ಲಿಸಿ', 'ಖಾಲಿ'])
+
+        # Step 0: Instant Local Pre-Processor (<1ms response for voice commands)
+        # 0a. Standalone Interrupt / Stop command (Immediately silence and transition to listen)
+        if tl in ["interrupt", "please interrupt", "stop", "wait", "hold on", "listen", "pause", "be quiet", "stop talking", "stop speaking", "shut up", "ಸಾಕು", "ನಿಲ್ಲಿಸಿ", "ತಡಿ", "ಮಾತಾಡಬೇಡಿ"]:
+            return {
+                "actions": [{"type": "INTERRUPT_LISTEN"}],
+                "spoken_confirmation": ""
+            }
+
+        # 0b. Form Reset / Clear Commands
+        if re.search(r'\b(clear form|clear the form|reset form|reset the form|empty form|wipe form|ಫಾರ್ಮ್ ಖಾಲಿ|ಫಾರ್ಮ್ ಅನ್ನು ಖಾಲಿ ಮಾಡಿ|ಫಾರ್ಮ್ ತೆರವುಗೊಳಿಸಿ)\b', tl):
+            return {
+                "actions": [{"type": "CLEAR_FORM"}],
+                "spoken_confirmation": "ಫಾರ್ಮ್ ಅನ್ನು ತೆರವುಗೊಳಿಸಲಾಗಿದೆ." if is_kn else "Form has been cleared."
+            }
+
+        # 0c. Specific Field Clear Commands (e.g. "clear email", "delete phone number", "remove name", "erase address")
+        clear_field_match = re.search(r'\b(?:clear|delete|remove|erase|reset|ಖಾಲಿ ಮಾಡಿ|ತೆಗೆದುಹಾಕಿ)\s+(?:the\s+)?([a-zA-Z\u0C80-\u0CFF\s]+?)(?:\s+(?:field|input|box|entry|value))?$', tl)
+        if clear_field_match and not any(k in tl for k in ['my name', 'is ', 'number is', 'email is', '@']):
+            field_name_query = clear_field_match.group(1).strip()
+            return {
+                "actions": [{"type": "CLEAR_FIELD", "field_label": field_name_query}],
+                "spoken_confirmation": f"{field_name_query} ಕ್ಷೇತ್ರವನ್ನು ತೆರವುಗೊಳಿಸಲಾಗಿದೆ." if is_kn else f"Cleared {field_name_query}."
+            }
+
+        # 0d. Scroll commands
+        if any(k in tl for k in ["scroll down", "go down", "page down", "ಕೆಳಗೆ ಸ್ಕ್ರಾಲ್", "ಕೆಳಗೆ"]):
+            return {
+                "actions": [{"type": "SCROLL", "direction": "down"}],
+                "spoken_confirmation": "ಪುಟವನ್ನು ಕೆಳಗೆ ಸ್ಕ್ರಾಲ್ ಮಾಡಲಾಗಿದೆ." if is_kn else "Scrolling page down."
+            }
+        if any(k in tl for k in ["scroll up", "go up", "page up", "ಮೇಲೆ ಸ್ಕ್ರಾಲ್", "ಮೇಲಕ್ಕೆ"]):
+            return {
+                "actions": [{"type": "SCROLL", "direction": "up"}],
+                "spoken_confirmation": "ಪುಟವನ್ನು ಮೇಲೆ ಸ್ಕ್ರಾಲ್ ಮಾಡಲಾಗಿದೆ." if is_kn else "Scrolling page up."
+            }
+        if any(k in tl for k in ["go to top", "top of page", "scroll top", "ಮೇಲಕ್ಕೆ ಹೋಗಿ"]):
+            return {
+                "actions": [{"type": "SCROLL", "direction": "top"}],
+                "spoken_confirmation": "ಪುಟದ ಆರಂಭಕ್ಕೆ ಹೋಗಲಾಗಿದೆ." if is_kn else "Scrolled to top of the page."
+            }
+        if any(k in tl for k in ["go to bottom", "bottom of page", "scroll bottom", "ಕೆಳಕ್ಕೆ ಹೋಗಿ"]):
+            return {
+                "actions": [{"type": "SCROLL", "direction": "bottom"}],
+                "spoken_confirmation": "ಪುಟದ ಕೊನೆಗೆ ಹೋಗಲಾಗಿದೆ." if is_kn else "Scrolled to bottom of the page."
+            }
+
+        # 0e. Submit command
+        if re.search(r'\b(submit|submit application|submit form|apply now|ಸಲ್ಲಿಸಿ|ಅರ್ಜಿ ಸಲ್ಲಿಸಿ)\b', tl):
+            return {
+                "actions": [{"type": "SUBMIT"}],
+                "spoken_confirmation": "ಅರ್ಜಿಯನ್ನು ಸಲ್ಲಿಸಲಾಗುತ್ತಿದೆ." if is_kn else "Submitting your application."
+            }
+
         # Step 1: Try Gemini LLM extraction first
         if self.api_key:
             system_prompt = f"""
@@ -506,16 +563,6 @@ Return ONLY JSON:
 
         # Step 2: Comprehensive Multi-Lingual Entity & Navigation Engine (Rule-based + NLP)
         actions = []
-        t = transcript.strip()
-        tl = t.lower()
-        is_kn = language == "kn-IN" or any(c in t for c in ['ನನ್ನ', 'ಹೆಸರು', 'ದಿನಾಂಕ', 'ವಿಳಾಸ', 'ಗಂಡು', 'ಹೆಣ್ಣು', 'ಮೊಬೈಲ್', 'ಸಾಕು', 'ನಿಲ್ಲಿಸಿ', 'ಸಲ್ಲಿಸಿ'])
-
-        # 0a. Standalone Interrupt / Stop command (Immediately silence and transition to listen)
-        if tl in ["interrupt", "please interrupt", "stop", "wait", "hold on", "listen", "pause", "be quiet", "stop talking", "stop speaking", "shut up", "ಸಾಕು", "ನಿಲ್ಲಿಸಿ", "ತಡಿ", "ಮಾತಾಡಬೇಡಿ"]:
-            return {
-                "actions": [{"type": "INTERRUPT_LISTEN"}],
-                "spoken_confirmation": ""
-            }
 
         # 0b. Strip interrupt prefix if user says "interrupt, go to email" or "stop and fill my phone"
         t_stripped = re.sub(r'^(?:interrupt|please interrupt|stop|wait|hold on|listen|ಸಾಕು|ನಿಲ್ಲಿಸಿ|ತಡಿ)\s*[,.:;]?\s*(?:and\s+)?', '', t, flags=re.IGNORECASE).strip()

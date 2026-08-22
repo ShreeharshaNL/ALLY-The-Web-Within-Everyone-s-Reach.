@@ -117,9 +117,24 @@ async def voice_form_fill(payload: Dict[str, Any]):
     Voice Form Auto-Fill endpoint for Google Forms & Citizen Portals.
     Maps citizen speech (English/Kannada) to active DOM input fields using Gemini.
     """
-    transcript = payload.get("speech_transcript") or payload.get("transcript", "")
-    dom_fields = payload.get("dom_fields") or payload.get("fields", [])
-    language = payload.get("language", "en-IN")
+    transcript = (
+        payload.get("speech_transcript") or 
+        payload.get("user_utterance") or 
+        payload.get("transcript") or 
+        payload.get("text") or 
+        ""
+    )
+    dom_fields = (
+        payload.get("dom_fields") or 
+        (payload.get("page_context", {}).get("fields") if isinstance(payload.get("page_context"), dict) else None) or 
+        payload.get("fields") or 
+        []
+    )
+    language = (
+        payload.get("language") or 
+        (payload.get("page_context", {}).get("language") if isinstance(payload.get("page_context"), dict) else None) or 
+        "en-IN"
+    )
     
     result = await ai_service.voice_form_fill(transcript, dom_fields, language)
     return result
