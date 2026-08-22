@@ -63,12 +63,12 @@ export const UseCases: React.FC = () => {
               {isKannada ? 'ಪ್ರಮುಖ ಭಾರತೀಯ ಡಿಜಿಟಲ್ ಸೇವೆಗಳು ಮತ್ತು ಗೂಗಲ್ ಫಾರ್ಮ್‌ಗಳು' : 'Universal Portals & Google Forms'}
             </h3>
           </div>
-          <Link
-            to="/demo"
+          <a
+            href="#install"
             className="text-xs font-bold text-emerald-400 hover:text-emerald-300 flex items-center gap-1.5 transition font-mono"
           >
-            <span>Launch Citizen Demo Portal</span> <ArrowRight className="w-4 h-4" />
-          </Link>
+            <span>{isKannada ? 'Chrome ವಿಸ್ತರಣೆ ಪಡೆಯಿರಿ' : 'Download Chrome Extension'}</span> <ArrowRight className="w-4 h-4" />
+          </a>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">

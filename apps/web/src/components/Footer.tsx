@@ -43,9 +43,19 @@ export const Footer: React.FC = () => {
             </h4>
             <ul className="space-y-2 text-xs font-semibold">
               <li>
-                <Link to="/demo" className="hover:text-emerald-500 transition flex items-center gap-1">
-                  {isKannada ? 'ನಾಗರಿಕ ಪೋರ್ಟಲ್ ಡೆಮೊ' : 'Live Demo Portal'} <ArrowUpRight className="w-3 h-3 text-emerald-500" />
-                </Link>
+                <a href="#install" className="hover:text-emerald-500 transition flex items-center gap-1">
+                  {isKannada ? 'ವಿಸ್ತರಣೆ ಡೌನ್‌ಲೋಡ್' : 'Download Extension'} <ArrowUpRight className="w-3 h-3 text-emerald-500" />
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://github.com/ShreeharshaNL/ally-extension"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-emerald-500 transition flex items-center gap-1"
+                >
+                  GitHub Repository <ArrowUpRight className="w-3 h-3 text-emerald-500" />
+                </a>
               </li>
               <li>
                 <Link to="/accessibility" className="hover:text-emerald-500 transition">

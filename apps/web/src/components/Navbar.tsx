@@ -15,7 +15,7 @@ export const Navbar: React.FC = () => {
   const isLight = preferences.theme === 'light';
 
   const navLinks = [
-    { name: isKannada ? 'ನಾಗರಿಕ ಪೋರ್ಟಲ್ ಡೆಮೊ' : 'Live Demo Portal', path: '/demo' },
+    { name: isKannada ? 'ವಿಸ್ತರಣೆ ಡೌನ್‌ಲೋಡ್' : 'Download Extension', path: '/#install' },
     { name: isKannada ? 'ಪ್ರವೇಶಸಾಧ್ಯತಾ ಕೇಂದ್ರ' : 'Accessibility Settings', path: '/accessibility' },
     { name: isKannada ? 'ಗೌಪ್ಯತೆ ನಿಯಮಗಳು' : 'Privacy & Security', path: '/privacy' },
   ];
