@@ -1,14 +1,17 @@
 """
 ALLY AI Intelligence Service
-Powered 100% dynamically by Google Gemini 1.5 Flash.
-Zero hardcoded translations or scripted statements.
-Dynamically understands natural speech, conversational corrections,
-cross-lingual intent (Kannada / English), and complex form structures.
+Powered dynamically by Google Gemini with multi-model fallback,
+high-speed multi-engine translation, and intelligent voice entity extraction.
+Eliminates hardcoded limits and enables full webpage translation and voice form filling.
 """
 
+import asyncio
 import json
 import re
+import urllib.parse
 from typing import Dict, Any, List, Optional
+import httpx
+
 from app.core.config import settings
 from app.schemas.schemas import (
     AnalyzedElementSchema, TaskPlanSchema, TaskStepSchema,
@@ -16,14 +19,61 @@ from app.schemas.schemas import (
     ExplainContentResponse, ExtractFieldsResponse
 )
 
+# Global translation memory cache for sub-millisecond responses
+_TRANSLATION_CACHE: Dict[str, str] = {
+    "submit": "ಸಲ್ಲಿಸಿ",
+    "submit application": "ಅರ್ಜಿಯನ್ನು ಸಲ್ಲಿಸಿ",
+    "save draft": "ಕರಡು ಉಳಿಸಿ",
+    "full name": "ಪೂರ್ಣ ಹೆಸರು",
+    "name": "ಹೆಸರು",
+    "email": "ಇಮೇಲ್",
+    "email address": "ಇಮೇಲ್ ವಿಳಾಸ",
+    "phone number": "ದೂರವಾಣಿ ಸಂಖ್ಯೆ",
+    "mobile number": "ಮೊಬೈಲ್ ಸಂಖ್ಯೆ",
+    "date of birth": "ಜನ್ಮ ದಿನಾಂಕ",
+    "gender": "ಲಿಂಗ",
+    "male": "ಪುರುಷ",
+    "female": "ಮಹಿಳೆ",
+    "other": "ಇತರೆ",
+    "address": "ವಿಳಾಸ",
+    "permanent address": "ಖಾಯಂ ವಿಳಾಸ",
+    "residential address": "ವಾಸಸ್ಥಳದ ವಿಳಾಸ",
+    "district": "ಜಿಲ್ಲೆ",
+    "state": "ರಾಜ್ಯ",
+    "pin code": "ಪಿನ್ ಕೋಡ್",
+    "pincode": "ಪಿನ್ ಕೋಡ್",
+    "income": "ಆದಾಯ",
+    "annual family income": "ವಾರ್ಷಿಕ ಕುಟುಂಬ ಆದಾಯ",
+    "college": "ಕಾಲೇಜು",
+    "school": "ಶಾಲೆ",
+    "university": "ವಿಶ್ವವಿದ್ಯಾಲಯ",
+    "marks": "ಅಂಕಗಳು",
+    "percentage": "ಶೇಕಡಾವಾರು",
+    "aadhaar number": "ಆಧಾರ್ ಸಂಖ್ಯೆ",
+    "father's name": "ತಂದೆಯ ಹೆಸರು",
+    "mother's name": "ತಾಯಿಯ ಹೆಸರು",
+    "guardian's name": "ಪೋಷಕರ ಹೆಸರು",
+    "required": "ಅಗತ್ಯ",
+    "mandatory": "ಕಡ್ಡಾಯ",
+    "your answer": "ನಿಮ್ಮ ಉತ್ತರ",
+    "next": "ಮುಂದೆ",
+    "back": "ಹಿಂದೆ",
+    "clear form": "ನಮೂನೆ ತೆರವುಗೊಳಿಸಿ"
+}
+
+# Reverse cache for English
+for k, v in list(_TRANSLATION_CACHE.items()):
+    _TRANSLATION_CACHE[f"kn_en:{v}"] = k
+
+
 class AIService:
     """
-    Dynamic AI reasoning service powered directly by Google Gemini 1.5 Flash.
-    Eliminates all hardcoded translation dictionaries and canned responses.
+    Dynamic AI reasoning service powered by Google Gemini with resilient fallbacks.
     """
     def __init__(self):
         self.api_key = settings.GEMINI_API_KEY
-        self.model_name = settings.GEMINI_MODEL or "gemini-2.5-flash"
+        self.model_name = settings.GEMINI_MODEL or "gemini-3.5-flash-lite"
+        self.fallback_models = ["gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-1.5-flash", "gemini-pro"]
         self.client = None
         self.text_client = None
         
@@ -39,6 +89,28 @@ class AIService:
             except Exception as e:
                 print(f"[ALLY AI] Gemini Client initialization: {e}")
 
+    def _generate_with_fallback(self, prompt: str, is_json: bool = True) -> Optional[str]:
+        """Attempts generation with primary model and falls back through models if quota/error occurs."""
+        if not self.api_key:
+            return None
+            
+        import google.generativeai as genai
+        models_to_try = [self.model_name] + [m for m in self.fallback_models if m != self.model_name]
+        
+        for model_id in models_to_try:
+            try:
+                cfg = {"response_mime_type": "application/json"} if is_json else None
+                m = genai.GenerativeModel(model_id, generation_config=cfg) if cfg else genai.GenerativeModel(model_id)
+                res = m.generate_content(prompt)
+                if hasattr(res, "text") and res.text:
+                    return res.text.strip()
+                elif res.candidates and res.candidates[0].content.parts:
+                    return res.candidates[0].content.parts[0].text.strip()
+            except Exception as e:
+                print(f"[ALLY AI] Model {model_id} error: {e}")
+                continue
+        return None
+
     async def understand_intent(
         self,
         transcript: str,
@@ -48,55 +120,53 @@ class AIService:
         conversation_history: Optional[List[Dict[str, str]]] = None
     ) -> UnderstandIntentResponse:
         """
-        Dynamically analyzes user spoken utterance using Gemini 1.5 Flash.
-        Determines user intent, target actions, field value extractions,
-        or navigation corrections (e.g. going back, changing an answer, stopping, explaining).
+        Dynamically analyzes user spoken utterance using Gemini with robust fallbacks.
         """
-        if self.client:
+        prompt = f"""
+        You are ALLY, an intelligent, empathetic AI Accessibility Assistant for Indian Digital Portals.
+        The citizen spoke the following utterance: "{transcript}"
+        Active Language: {language}
+        Current Active Field: {json.dumps(active_field or {})}
+        Page Context: {json.dumps(page_context or {})}
+        Recent Conversation History: {json.dumps(conversation_history or [])}
+
+        Analyze the citizen's utterance dynamically.
+        Identify their intent:
+        - "field_answer": Citizen is providing a value for the current or specified field.
+        - "navigate_back": Citizen wants to change, edit, or go back to a previous field (extract "target_field_name").
+        - "wrong_input": Citizen says their previous input was wrong and wants to redo/clear the current field.
+        - "fill_form": Citizen wants to start filling the page/form.
+        - "read_page": Citizen wants the page or sections read aloud.
+        - "explain_page": Citizen is asking for an explanation, simplification, or meaning of a term.
+        - "switch_language": Citizen wants to switch language to Kannada (kn-IN) or English (en-IN).
+        - "stop_talking": Citizen asks to stop, be quiet, pause, or cancel (e.g. "stop", "quiet", "ಸಾಕು", "ನಿಲ್ಲಿಸಿ").
+        - "submit_form": Citizen gives explicit confirmation to submit.
+        - "general_query": Any other general question.
+
+        Return ONLY valid JSON matching this schema:
+        {{
+          "intent": "<intent_name>",
+          "targetAction": "<action_to_take>",
+          "confidence": 0.95,
+          "parameters": {{
+             "extracted_value": "<extracted value if answering>",
+             "target_field_name": "<field name if navigating back or changing>",
+             "language": "<kn-IN or en-IN if switching>"
+          }},
+          "speechResponse": "<Natural, warm, conversational response in English>",
+          "speechResponseKannada": "<Natural, grammatically fluent, conversational response in Kannada>"
+        }}
+        """
+        raw = self._generate_with_fallback(prompt, is_json=True)
+        if raw:
             try:
-                prompt = f"""
-                You are ALLY, an intelligent, empathetic AI Accessibility Assistant for Indian Digital Portals.
-                The citizen spoke the following utterance: "{transcript}"
-                Active Language: {language}
-                Current Active Field: {json.dumps(active_field or {})}
-                Page Context: {json.dumps(page_context or {})}
-                Recent Conversation History: {json.dumps(conversation_history or [])}
-
-                Analyze the citizen's utterance dynamically.
-                Identify their intent:
-                - "field_answer": Citizen is providing a value for the current or specified field.
-                - "navigate_back": Citizen wants to change, edit, or go back to a previous field (extract "target_field_name").
-                - "wrong_input": Citizen says their previous input was wrong and wants to redo/clear the current field.
-                - "fill_form": Citizen wants to start filling the page/form.
-                - "read_page": Citizen wants the page or sections read aloud.
-                - "explain_page": Citizen is asking for an explanation, simplification, or meaning of a term.
-                - "switch_language": Citizen wants to switch language to Kannada (kn-IN) or English (en-IN).
-                - "stop_talking": Citizen asks to stop, be quiet, pause, or cancel (e.g. "stop", "quiet", "ಸಾಕು", "ನಿಲ್ಲಿಸಿ").
-                - "submit_form": Citizen gives explicit confirmation to submit.
-                - "general_query": Any other general question.
-
-                Return ONLY valid JSON matching this schema:
-                {{
-                  "intent": "<intent_name>",
-                  "targetAction": "<action_to_take>",
-                  "confidence": 0.95,
-                  "parameters": {{
-                     "extracted_value": "<extracted value if answering>",
-                     "target_field_name": "<field name if navigating back or changing>",
-                     "language": "<kn-IN or en-IN if switching>"
-                  }},
-                  "speechResponse": "<Natural, warm, conversational response in English>",
-                  "speechResponseKannada": "<Natural, grammatically fluent, conversational response in Kannada>"
-                }}
-                """
-                response = self.client.generate_content(prompt)
-                clean_text = re.sub(r'```(?:json)?\s*', '', response.text).strip().rstrip('```').strip()
+                clean_text = re.sub(r'```(?:json)?\s*', '', raw).strip().rstrip('`').strip()
                 parsed = json.loads(clean_text)
                 return UnderstandIntentResponse(**parsed)
             except Exception as e:
-                print(f"[ALLY AI] Dynamic Gemini intent error: {e}")
+                print(f"[ALLY AI] Intent parse error: {e}")
 
-        # Intelligent Fallback if API key not present
+        # Intelligent Fallback
         t_clean = transcript.strip().lower()
         if any(k in t_clean for k in ["stop", "quiet", "shut up", "pause", "ಸಾಕು", "ನಿಲ್ಲಿಸಿ"]):
             return UnderstandIntentResponse(
@@ -126,15 +196,13 @@ class AIService:
         language: str = "en-IN"
     ) -> CreateTaskPlanResponse:
         """
-        Dynamically analyzes DOM structure using Gemini 1.5 Flash to generate
+        Dynamically analyzes DOM structure using Gemini to generate
         contextually tailored questions in English and fluent Kannada.
-        Supports standard HTML5 forms, Google Forms, and government portals.
         """
         form_elements = [el for el in elements if el.type not in ['heading', 'paragraph', 'link', 'unknown', 'button']]
         steps: List[TaskStepSchema] = []
         profile = profile_data or {}
 
-        # Prepare elements summary for Gemini dynamic generation
         elements_payload = []
         for el in form_elements:
             opts = [o.text for o in el.options] if el.options else []
@@ -148,55 +216,55 @@ class AIService:
                 "options": opts
             })
 
-        if self.client and elements_payload:
-            try:
-                prompt = f"""
-                You are ALLY AI Assistant. Analyze these web form fields from "{url}" (Goal: "{goal}"):
-                FIELDS: {json.dumps(elements_payload)}
-                CITIZEN PROFILE: {json.dumps(profile)}
+        if elements_payload:
+            prompt = f"""
+            You are ALLY AI Assistant. Analyze these web form fields from "{url}" (Goal: "{goal}"):
+            FIELDS: {json.dumps(elements_payload)}
+            CITIZEN PROFILE: {json.dumps(profile)}
 
-                For EACH field, generate:
-                1. Contextual, clear English voice question prompt ("questionPrompt").
-                2. Natural, grammatically correct, friendly Kannada question prompt ("kannadaPrompt"). If dropdown or radio options exist, include them naturally.
-                3. Pre-filled value if it can be securely matched from the citizen profile ("value").
-                4. Appropriate action: "fill_text", "select_option", "select_radio", "toggle_checkbox".
+            For EACH field, generate:
+            1. Contextual, clear English voice question prompt ("questionPrompt").
+            2. Natural, grammatically correct, friendly Kannada question prompt ("kannadaPrompt"). If dropdown or radio options exist, include them naturally.
+            3. Pre-filled value if it can be securely matched from the citizen profile ("value").
+            4. Appropriate action: "fill_text", "select_option", "select_radio", "toggle_checkbox".
 
-                Return ONLY a JSON list of steps:
-                [
-                  {{
-                    "elementId": "<id>",
-                    "action": "<action>",
-                    "questionPrompt": "<English spoken question>",
-                    "kannadaPrompt": "<Kannada spoken question>",
-                    "value": "<matched profile value or null>"
-                  }}
-                ]
-                """
-                response = self.client.generate_content(prompt)
-                clean_text = re.sub(r'```(?:json)?', '', response.text).strip()
-                ai_steps_raw = json.loads(clean_text)
+            Return ONLY a JSON list of steps:
+            [
+              {{
+                "elementId": "<id>",
+                "action": "<action>",
+                "questionPrompt": "<English spoken question>",
+                "kannadaPrompt": "<Kannada spoken question>",
+                "value": "<matched profile value or null>"
+              }}
+            ]
+            """
+            raw = self._generate_with_fallback(prompt, is_json=True)
+            if raw:
+                try:
+                    clean_text = re.sub(r'```(?:json)?\s*', '', raw).strip().rstrip('`').strip()
+                    ai_steps_raw = json.loads(clean_text)
+                    step_map = {s["elementId"]: s for s in ai_steps_raw if "elementId" in s}
 
-                step_map = {s["elementId"]: s for s in ai_steps_raw if "elementId" in s}
+                    for idx, el in enumerate(form_elements, start=1):
+                        ai_step = step_map.get(el.id, {})
+                        steps.append(TaskStepSchema(
+                            id=f"step-{idx}",
+                            stepNumber=idx,
+                            action=ai_step.get("action", "select_option" if el.type == "select" else "select_radio" if el.type == "radio" else "fill_text"),
+                            elementId=el.id,
+                            elementLabel=el.label,
+                            questionPrompt=ai_step.get("questionPrompt", f"What is your {el.label}?"),
+                            kannadaPrompt=ai_step.get("kannadaPrompt", f"ದಯವಿಟ್ಟು ನಿಮ್ಮ {el.label} ತಿಳಿಸಿ."),
+                            value=ai_step.get("value"),
+                            valueSource="profile" if ai_step.get("value") else "user_voice",
+                            status="pending",
+                            requiresConfirmation=False
+                        ))
+                except Exception as e:
+                    print(f"[ALLY AI] Dynamic plan generation error: {e}")
 
-                for idx, el in enumerate(form_elements, start=1):
-                    ai_step = step_map.get(el.id, {})
-                    steps.append(TaskStepSchema(
-                        id=f"step-{idx}",
-                        stepNumber=idx,
-                        action=ai_step.get("action", "select_option" if el.type == "select" else "select_radio" if el.type == "radio" else "fill_text"),
-                        elementId=el.id,
-                        elementLabel=el.label,
-                        questionPrompt=ai_step.get("questionPrompt", f"What is your {el.label}?"),
-                        kannadaPrompt=ai_step.get("kannadaPrompt", f"ದಯವಿಟ್ಟು ನಿಮ್ಮ {el.label} ತಿಳಿಸಿ."),
-                        value=ai_step.get("value"),
-                        valueSource="profile" if ai_step.get("value") else "user_voice",
-                        status="pending",
-                        requiresConfirmation=False
-                    ))
-            except Exception as e:
-                print(f"[ALLY AI] Dynamic plan generation error: {e}")
-
-        # Fallback if Gemini unavailable
+        # Fallback if AI unavailable
         if not steps:
             for idx, el in enumerate(form_elements, start=1):
                 action = "select_option" if el.type == "select" else "select_radio" if el.type == "radio" else "fill_text"
@@ -215,7 +283,6 @@ class AIService:
                     requiresConfirmation=False
                 ))
 
-        # Mandatory explicit user confirmation before submitting
         submit_btn = next((el for el in elements if el.type in ['submit', 'button'] and any(k in (el.label or '').lower() for k in ['submit', 'apply', 'proceed', 'send'])), None)
         steps.append(TaskStepSchema(
             id=f"step-{len(steps) + 1}",
@@ -258,64 +325,49 @@ class AIService:
     ) -> Dict[str, Any]:
         """
         Conversational turn handler for Smart Friend mode.
-
-        Given:
-          - transcript: what the user just said (may contain multiple field values in one breath)
-          - form_state: live DOM snapshot [{id, label, currentValue, isEmpty, type, options}]
-
-        Returns:
-          - actions: [{type: 'FILL', targetId, value}]
-          - spokenResponse: acknowledge filled fields + ask ONE follow-up for next empty required field
         """
         empty_required = [f for f in form_state if f.get('isEmpty', True) and f.get('required', False)]
 
-        if self.client:
-            try:
-                form_state_summary = json.dumps([
-                    {
-                        "id": f.get("id"),
-                        "label": f.get("label"),
-                        "type": f.get("type"),
-                        "isEmpty": f.get("isEmpty", True),
-                        "currentValue": f.get("currentValue"),
-                        "required": f.get("required", False),
-                        "options": [o.get("text") for o in (f.get("options") or [])[:6]]
-                    }
-                    for f in form_state
-                ], ensure_ascii=False)
+        form_state_summary = json.dumps([
+            {
+                "id": f.get("id"),
+                "label": f.get("label"),
+                "type": f.get("type"),
+                "isEmpty": f.get("isEmpty", True),
+                "currentValue": f.get("currentValue"),
+                "required": f.get("required", False),
+                "options": [o.get("text") for o in (f.get("options") or [])[:6]]
+            }
+            for f in form_state
+        ], ensure_ascii=False)
 
-                prompt = f"""
-You are ALLY, a Smart Friend voice assistant for Indian government digital forms.
-You are mid-conversation helping a user fill a form.
-
-CURRENT FORM STATE (live DOM values):
-{form_state_summary}
-
-USER JUST SAID (may contain answers for multiple fields in one breath):
-"{transcript}"
+        prompt = f"""
+You are ALLY, a Smart Friend voice assistant for Indian digital forms.
+CURRENT FORM STATE: {form_state_summary}
+USER JUST SAID: "{transcript}"
 
 INSTRUCTIONS:
-1. Extract ALL entities from the transcript that match form fields, even if the user mentioned several things in one sentence (e.g. "my name is Rahul and I'm from Mysuru" → fill Name AND District).
-2. NEVER ask for a field that has isEmpty=false — it is already filled.
-3. After filling, choose exactly ONE next empty required field and ask a short, natural conversational question for it.
-4. Be warm and human: acknowledge what was filled before asking the next question.
-5. If the user's transcript contains NO extractable field values, just ask for the next empty required field.
+1. Extract ALL entities from transcript that match form fields.
+2. After filling, choose ONE next empty required field and ask a short question.
+3. Be warm and human.
 
-Return ONLY valid JSON (no markdown):
+Return ONLY JSON:
 {{
   "actions": [
     {{"type": "FILL", "targetId": "<relay-element-id>", "value": "<extracted value>"}}
   ],
-  "spokenResponse": "<warm acknowledgement + ONE follow-up question in {'Kannada' if language == 'kn-IN' else 'English'}>"
+  "spokenResponse": "<warm acknowledgement + ONE follow-up in {'Kannada' if language == 'kn-IN' else 'English'}>"
 }}
 """
-                response = self.client.generate_content(prompt)
-                clean = re.sub(r'```(?:json)?\s*', '', response.text).strip().rstrip('```').strip()
+        raw = self._generate_with_fallback(prompt, is_json=True)
+        if raw:
+            try:
+                clean = re.sub(r'```(?:json)?\s*', '', raw).strip().rstrip('`').strip()
                 return json.loads(clean)
             except Exception as e:
-                print(f"[ALLY AI] smart_form_turn LLM error: {e}")
+                print(f"[ALLY AI] smart_form_turn error: {e}")
 
-        # Rule-based fallback: just ask the next empty required field
+        # Rule-based fallback
         if empty_required:
             nxt = empty_required[0]
             label = nxt.get('label', 'next field')
@@ -330,31 +382,30 @@ Return ONLY valid JSON (no markdown):
 
     async def explain_content(self, content: str, context: Optional[str] = None, language: str = "en-IN") -> ExplainContentResponse:
         """
-        Dynamically simplifies complex legal, statutory, or official webpage text into
-        plain English and fluent conversational Kannada using Gemini 1.5 Flash.
+        Dynamically simplifies complex legal, statutory, or official webpage text.
         """
-        if self.client:
-            try:
-                prompt = f"""
-                You are ALLY, an empathetic accessibility assistant.
-                Simplify this official/legal webpage content for a citizen:
-                TEXT: "{content}"
-                CONTEXT: "{context or ''}"
+        prompt = f"""
+        You are ALLY, an empathetic accessibility assistant.
+        Simplify this official/legal webpage content for a citizen:
+        TEXT: "{content}"
+        CONTEXT: "{context or ''}"
 
-                Return JSON:
-                {{
-                  "original": "{content[:200]}",
-                  "simplified": "<Clear, plain, jargon-free English explanation in 1-2 sentences>",
-                  "explanationKannada": "<Natural, fluent, easy-to-understand Kannada explanation>",
-                  "keyTakeaways": ["<Actionable point 1>", "<Actionable point 2>"]
-                }}
-                """
-                response = self.client.generate_content(prompt)
-                clean_text = re.sub(r'```(?:json)?', '', response.text).strip()
+        Return JSON:
+        {{
+          "original": "{content[:200]}",
+          "simplified": "<Clear, plain, jargon-free English explanation in 1-2 sentences>",
+          "explanationKannada": "<Natural, fluent, easy-to-understand Kannada explanation>",
+          "keyTakeaways": ["<Actionable point 1>", "<Actionable point 2>"]
+        }}
+        """
+        raw = self._generate_with_fallback(prompt, is_json=True)
+        if raw:
+            try:
+                clean_text = re.sub(r'```(?:json)?\s*', '', raw).strip().rstrip('`').strip()
                 parsed = json.loads(clean_text)
                 return ExplainContentResponse(**parsed)
             except Exception as e:
-                print(f"[ALLY AI] Explain Gemini error: {e}")
+                print(f"[ALLY AI] Explain error: {e}")
 
         return ExplainContentResponse(
             original=content,
@@ -371,43 +422,27 @@ Return ONLY valid JSON (no markdown):
         page_context: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         """
-        Dynamic chat conversational assistant powered directly by Google Gemini 1.5 Flash.
-        Answers user questions about government schemes, website navigation, forms, and general queries in English and Kannada.
+        Dynamic chat conversational assistant.
         """
-        if self.client:
-            try:
-                system_instruction = f"""
-                You are ALLY, an empathetic, intelligent, and helpful AI Accessibility Assistant for Indian Citizen Portals and Web Accessibility.
-                The citizen is chatting with you.
-                Language: {language} (respond in natural {'Kannada' if language == 'kn-IN' else 'English'}).
-                Page Context: {json.dumps(page_context or {})}
-                Recent Chat History: {json.dumps(history or [])}
-                Citizen Message: "{message}"
+        system_instruction = f"""
+        You are ALLY, an empathetic, intelligent, and helpful AI Accessibility Assistant for Indian Citizen Portals.
+        Language: {language} (respond in natural {'Kannada' if language == 'kn-IN' else 'English'}).
+        Page Context: {json.dumps(page_context or {})}
+        Recent Chat History: {json.dumps(history or [])}
+        Citizen Message: "{message}"
 
-                Respond helpfully, concisely, and warmly. If they ask about government forms, certificates (Income, Caste, Domicile), or accessibility, provide clear actionable guidance.
-                Keep responses concise (2-4 sentences max) unless detail is specifically requested.
-                """
-                model = self.text_client or self.client
-                response = model.generate_content(system_instruction)
-                reply = ""
-                if hasattr(response, "text") and response.text:
-                    reply = response.text.strip()
-                elif response.candidates and response.candidates[0].content.parts:
-                    reply = response.candidates[0].content.parts[0].text.strip()
-                
-                # Clean up any potential markdown json fences
-                reply = re.sub(r'^```(?:json)?\s*', '', reply).rstrip('`').strip()
-                if not reply:
-                    raise ValueError("Empty reply from Gemini")
+        Respond helpfully, concisely, and warmly in 2-3 sentences.
+        """
+        raw = self._generate_with_fallback(system_instruction, is_json=False)
+        if raw:
+            reply = re.sub(r'^```(?:json)?\s*', '', raw).rstrip('`').strip()
+            if reply:
                 return {
                     "response": reply,
                     "mode": "faq",
                     "spoken_response": reply
                 }
-            except Exception as e:
-                print(f"[ALLY AI] Gemini Chat Error: {e}")
 
-        # Fallback response
         is_kn = language == "kn-IN"
         fallback = (
             "ನಮಸ್ಕಾರ! ನಾನು ಅಲೈ (ALLY) ಎಐ ಸಹಾಯಕ. ನೀವು ಗೂಗಲ್ ಫಾರ್ಮ್‌ಗಳು, ಸರ್ಕಾರಿ ಯೋಜನೆಗಳು ಅಥವಾ ವೆಬ್‌ಸೈಟ್ ಸಹಾಯದ ಬಗ್ಗೆ ಪ್ರಶ್ನೆಗಳನ್ನು ಕೇಳಬಹುದು."
@@ -428,64 +463,332 @@ Return ONLY valid JSON (no markdown):
     ) -> Dict[str, Any]:
         """
         Dynamically extracts and maps form field values from a citizen's spoken voice command.
-        Understands natural English, Hindi, and Kannada, matching spoken facts to active form fields.
+        Understands natural English, Kannada, Hindi, and transliterated speech with hybrid AI + NLP engine.
         """
-        if self.client:
-            try:
-                system_prompt = f"""
-                You are ALLY AI, an intelligent Voice Form Assistant.
-                A citizen spoke: "{transcript}"
-                Detected speech language: {language}
+        # Step 1: Try Gemini LLM extraction first
+        if self.api_key:
+            system_prompt = f"""
+            You are ALLY AI, an intelligent Voice Form Assistant.
+            A citizen spoke: "{transcript}"
+            Detected speech language: {language}
 
-                Here are the active fields on the citizen's form / Google Form:
-                {json.dumps(dom_fields, indent=2)}
+            Here are the active fields on the citizen's form / Google Form:
+            {json.dumps(dom_fields, indent=2, ensure_ascii=False)}
 
-                Task:
-                1. Identify which fields the citizen provided answers for in their spoken utterance.
-                2. Extract the exact value for each field.
-                   - For dates, format as YYYY-MM-DD (e.g. "15 August 2000" -> "2000-08-15").
-                   - For phone numbers, format as 10-digit number.
-                   - For radio/checkboxes/gender, match the option value (e.g. "Male", "Female", "Option 1").
-                   - For names, clean and capitalize correctly.
-                3. Return a JSON object with:
-                   - "actions": list of {{"targetId": "<field_id>", "value": "<extracted_value>", "field_label": "<label>"}}
-                   - "spoken_confirmation": friendly 1-sentence confirmation of what was filled in {'Kannada' if language == 'kn-IN' else 'English'}.
-
-                Schema:
+            Task:
+            1. Identify which fields the citizen provided answers for in their spoken utterance.
+            2. Extract the exact value for each field.
+               - For dates, format as YYYY-MM-DD.
+               - For phone numbers, format as 10-digit number.
+               - For radio/checkboxes/gender, match the option value (e.g. "Male", "Female").
+               - For names, clean and capitalize correctly.
+            3. Return a JSON object:
+            {{
+              "actions": [
                 {{
-                  "actions": [
-                    {{
-                      "targetId": "string",
-                      "value": "string",
-                      "field_label": "string"
-                    }}
-                  ],
-                  "spoken_confirmation": "string"
+                  "targetId": "<field_id>",
+                  "value": "<extracted_value>",
+                  "field_label": "<label>"
                 }}
-                """
-                response = self.client.generate_content(system_prompt)
-                clean_text = re.sub(r'```(?:json)?\s*', '', response.text).strip().rstrip('`').strip()
-                parsed = json.loads(clean_text)
-                return parsed
-            except Exception as e:
-                print(f"[ALLY AI] Voice Form Fill Error: {e}")
+              ],
+              "spoken_confirmation": "<friendly 1-sentence confirmation of what was filled in {'Kannada' if language == 'kn-IN' else 'English'}>"
+            }}
+            """
+            raw = self._generate_with_fallback(system_prompt, is_json=True)
+            if raw:
+                try:
+                    clean_text = re.sub(r'```(?:json)?\s*', '', raw).strip().rstrip('`').strip()
+                    parsed = json.loads(clean_text)
+                    if parsed.get("actions") and len(parsed["actions"]) > 0:
+                        return parsed
+                except Exception as e:
+                    print(f"[ALLY AI] Voice Form Fill AI error: {e}")
 
-        # Fallback keyword matching
+        # Step 2: Comprehensive Multi-Lingual Entity Extraction Engine (Rule-based + NLP)
         actions = []
-        lower_t = transcript.lower()
-        for field in dom_fields:
-            fid = field.get("id")
-            flabel = (field.get("label") or "").lower()
-            if "name" in flabel and ("name is" in lower_t or "ಹೆಸರು" in lower_t):
-                actions.append({"targetId": fid, "value": transcript.split("is")[-1].strip(), "field_label": field.get("label")})
-            elif "email" in flabel and "@" in transcript:
-                actions.append({"targetId": fid, "value": [w for w in transcript.split() if "@" in w][0], "field_label": field.get("label")})
+        t = transcript.strip()
+        tl = t.lower()
+        is_kn = language == "kn-IN" or any(c in t for c in ['ನನ್ನ', 'ಹೆಸರು', 'ದಿನಾಂಕ', 'ವಿಳಾಸ', 'ಗಂಡು', 'ಹೆಣ್ಣು', 'ಮೊಬೈಲ್'])
+
+        def find_field(keywords: List[str], exclude: Optional[List[str]] = None) -> tuple[Optional[str], Optional[str]]:
+            """Finds matching field in dom_fields by keywords."""
+            for f in dom_fields:
+                desc = f"{f.get('id','')} {f.get('label','')} {f.get('name','')} {f.get('placeholder','')} {f.get('aria_label','')}".lower()
+                if exclude and any(ex in desc for ex in exclude):
+                    continue
+                if any(kw in desc for kw in keywords):
+                    return f.get("id"), f.get("label") or keywords[0]
+            return None, None
+
+        # 1. Email Address
+        email_match = re.search(r'[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+', t)
+        if not email_match:
+            # Handle spoken "john at gmail dot com"
+            spoken_email = re.search(r'([a-zA-Z0-9_.-]+)\s+at\s+([a-zA-Z0-9-]+)\s+dot\s+(com|in|org|edu|gov)', tl)
+            if spoken_email:
+                email_match_val = f"{spoken_email.group(1)}@{spoken_email.group(2)}.{spoken_email.group(3)}"
+            else:
+                email_match_val = None
+        else:
+            email_match_val = email_match.group(0)
+
+        if email_match_val:
+            fid, flbl = find_field(['email', 'mail', 'ಇಮೇಲ್'])
+            actions.append({"targetId": fid or "email", "value": email_match_val, "field_label": flbl or "Email Address"})
+
+        # 2. Phone / Mobile Number
+        digits_only = re.sub(r'[\s-]', '', t)
+        phone_match = re.search(r'(?:\+?91)?([6-9]\d{9})', digits_only) or re.search(r'\b[6-9]\d{9}\b', t)
+        if phone_match:
+            phone_val = phone_match.group(1) if phone_match.groups() and phone_match.group(1) else phone_match.group(0)
+            fid, flbl = find_field(['phone', 'mobile', 'contact', 'telephone', 'ಮೊಬೈಲ್', 'ದೂರವಾಣಿ', 'ಸಂಪರ್ಕ'])
+            actions.append({"targetId": fid or "phone", "value": phone_val, "field_label": flbl or "Mobile Number"})
+
+        # 3. Date of Birth / Date
+        date_val = None
+        # Format: YYYY-MM-DD or DD/MM/YYYY or DD-MM-YYYY
+        d_match = re.search(r'\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})\b', t)
+        if d_match:
+            day, month, year = d_match.group(1), d_match.group(2), d_match.group(3)
+            if len(year) == 2:
+                year = f"19{year}" if int(year) > 25 else f"20{year}"
+            date_val = f"{int(year):04d}-{int(month):02d}-{int(day):02d}"
+        else:
+            # Word format: "15th August 1999" or "August 15 2000"
+            months = {
+                "january": 1, "jan": 1, "february": 2, "feb": 2, "march": 3, "mar": 3,
+                "april": 4, "apr": 4, "may": 5, "june": 6, "jun": 6, "july": 7, "jul": 7,
+                "august": 8, "aug": 8, "september": 9, "sep": 9, "sept": 9, "october": 10, "oct": 10,
+                "november": 11, "nov": 11, "december": 12, "dec": 12,
+                "ಜನವರಿ": 1, "ಫೆಬ್ರವರಿ": 2, "ಮಾರ್ಚ್": 3, "ಏಪ್ರಿಲ್": 4, "ಮೇ": 5, "ಜೂನ್": 6,
+                "ಜುಲೈ": 7, "ಆಗಸ್ಟ್": 8, "ಸೆಪ್ಟೆಂಬರ್": 9, "ಅಕ್ಟೋಬರ್": 10, "ನವೆಂಬರ್": 11, "ಡಿಸೆಂಬರ್": 12
+            }
+            for mname, mnum in months.items():
+                m_match = re.search(rf'(\d{{1,2}})(?:st|nd|rd|th)?\s+{mname}\s+(\d{{4}})', tl) or \
+                          re.search(rf'{mname}\s+(\d{{1,2}})(?:st|nd|rd|th)?\s+(\d{{4}})', tl)
+                if m_match:
+                    day = m_match.group(1)
+                    year = m_match.group(2)
+                    date_val = f"{int(year):04d}-{int(mnum):02d}-{int(day):02d}"
+                    break
+
+        if date_val:
+            fid, flbl = find_field(['dob', 'birth', 'date of birth', 'ದಿನಾಂಕ', 'ಜನ್ಮ'])
+            actions.append({"targetId": fid or "dob", "value": date_val, "field_label": flbl or "Date of Birth"})
+
+        # 4. Gender
+        gender_val = None
+        if re.search(r'\b(female|woman|girl|ಮಹಿಳೆ|ಹೆಣ್ಣು)\b', tl):
+            gender_val = "Female"
+        elif re.search(r'\b(male|man|boy|ಪುರುಷ|ಗಂಡು)\b', tl):
+            gender_val = "Male"
+        elif re.search(r'\b(other|transgender|ಇತರೆ)\b', tl):
+            gender_val = "Other"
+
+        if gender_val:
+            fid, flbl = find_field(['gender', 'sex', 'ಲಿಂಗ'])
+            actions.append({"targetId": fid or "gender", "value": gender_val, "field_label": flbl or "Gender"})
+
+        # 5. Full Name / Applicant Name
+        name_patterns = [
+            r'(?:my name is|i am|name is|this is|call me|ನನ್ನ ಹೆಸರು|ಹೆಸರು)\s+([A-Za-z\u0C80-\u0CFF\s]+?)(?=\s*[,.]|\s+(?:and|my|email|phone|mobile|dob|date|living|address|from|is|$))',
+            r'^(?:fill\s+)?name\s+(?:as\s+)?([A-Za-z\u0C80-\u0CFF\s]+?)(?=\s*[,.]|\s+(?:and|my|email|phone|mobile|$))',
+            r'(?:ನನ್ನ ಹೆಸರು|ಹೆಸರು)\s+([A-Za-z\u0C80-\u0CFF\s]+)'
+        ]
+        for np in name_patterns:
+            m = re.search(np, t, re.IGNORECASE)
+            if m:
+                val = m.group(1).strip()
+                if val and len(val) > 1 and val.lower() not in ['male', 'female', 'yes', 'no']:
+                    fid, flbl = find_field(['name', 'applicant', 'student', 'ಹೆಸರು'], exclude=['father', 'mother', 'guardian', 'college', 'school'])
+                    actions.append({"targetId": fid or "name", "value": val.title() if not is_kn else val, "field_label": flbl or "Full Name"})
+                    break
+
+        # 6. Father's / Mother's / Guardian Name
+        father_match = re.search(r'(?:father(?:\'s)?\s+name\s+is|father\s+is|ತಂದೆಯ\s+ಹೆಸರು)\s+([A-Za-z\u0C80-\u0CFF\s]+?)(?=\s*[,.]|\s+(?:and|my|mother|address|$))', t, re.IGNORECASE)
+        if father_match:
+            f_val = father_match.group(1).strip()
+            fid, flbl = find_field(['father', 'guardian', 'ತಂದೆ'])
+            if fid:
+                actions.append({"targetId": fid, "value": f_val.title() if not is_kn else f_val, "field_label": flbl or "Father's Name"})
+
+        # 7. PIN Code
+        pin_match = re.search(r'\b([1-9]\d{5})\b', t)
+        if pin_match:
+            pin_val = pin_match.group(1)
+            fid, flbl = find_field(['pin', 'pincode', 'postal', 'zip', 'ಪಿನ್'])
+            actions.append({"targetId": fid or "pincode", "value": pin_val, "field_label": flbl or "PIN Code"})
+
+        # 8. Address / District / State
+        addr_match = re.search(r'(?:address is|living at|live in|residence is|from|ವಿಳಾಸ|ವಾಸ)\s+([A-Za-z0-9\u0C80-\u0CFF\s,#\-/]+?)(?=\s*[,.]|\s+(?:and|pin|pincode|mobile|phone|email|$))', t, re.IGNORECASE)
+        if addr_match:
+            addr_val = addr_match.group(1).strip()
+            if len(addr_val) > 2:
+                fid, flbl = find_field(['address', 'residential', 'permanent', 'ವಿಳಾಸ', 'ವಾಸಸ್ಥಳ'])
+                actions.append({"targetId": fid or "address", "value": addr_val, "field_label": flbl or "Address"})
+
+        # 9. District / City
+        cities = ["bengaluru", "bangalore", "mysuru", "mysore", "hubballi", "dharwad", "mangaluru", "mangalore", "belagavi", "kalaburagi", "tumakuru", "shivamogga", "udupi", "ballari", "davangere", "kolar", "hassan", "mandya", "ಬೆಂಗಳೂರು", "ಮೈಸೂರು", "ಮಂಗಳೂರು", "ಧಾರವಾಡ"]
+        for city in cities:
+            if city in tl:
+                fid, flbl = find_field(['district', 'city', 'taluk', 'ಜಿಲ್ಲೆ', 'ನಗರ'])
+                if fid:
+                    actions.append({"targetId": fid, "value": city.capitalize(), "field_label": flbl or "District"})
+                    break
+
+        # 10. Aadhaar Number (12 digits)
+        aadhaar_match = re.search(r'\b\d{4}\s?\d{4}\s?\d{4}\b', digits_only)
+        if aadhaar_match:
+            aadh_val = aadhaar_match.group(0)
+            fid, flbl = find_field(['aadhaar', 'uid', 'id number', 'document number', 'ಆಧಾರ್'])
+            actions.append({"targetId": fid or "aadhaar", "value": aadh_val, "field_label": flbl or "Aadhaar Number"})
+
+        # 11. Marks / Percentage
+        marks_match = re.search(r'\b(\d{1,3}(?:\.\d+)?)\s*(?:%|percent|ಅಂಕ|ಶೇಕಡ)\b', tl)
+        if marks_match:
+            m_val = f"{marks_match.group(1)}%"
+            fid, flbl = find_field(['marks', 'percentage', 'score', 'ಅಂಕ', 'ಶೇಕಡ'])
+            actions.append({"targetId": fid or "marks", "value": m_val, "field_label": flbl or "Marks Percentage"})
+
+        # 12. College / School / Institution
+        inst_match = re.search(r'(?:college is|school is|studying in|studying at|from\s+college|ಕಾಲೇಜು|ಶಾಲೆ)\s+([A-Za-z\u0C80-\u0CFF\s]+?)(?=\s*[,.]|\s+(?:and|my|marks|percentage|$))', t, re.IGNORECASE)
+        if inst_match:
+            inst_val = inst_match.group(1).strip()
+            fid, flbl = find_field(['college', 'school', 'institution', 'university', 'ಕಾಲೇಜು', 'ಶಾಲೆ'])
+            if fid:
+                actions.append({"targetId": fid, "value": inst_val.title() if not is_kn else inst_val, "field_label": flbl or "Institution"})
+
+        # Deduplicate actions by targetId
+        seen_targets = set()
+        unique_actions = []
+        for act in actions:
+            tid = act.get("targetId")
+            if tid and tid not in seen_targets:
+                seen_targets.add(tid)
+                unique_actions.append(act)
+
+        # Build natural confirmation speech
+        count = len(unique_actions)
+        if count > 0:
+            field_names = [a.get("field_label") or a.get("targetId") for a in unique_actions]
+            if is_kn:
+                spoken = f"✓ {count} ವಿವರಗಳನ್ನು ನಮೂದಿಸಲಾಗಿದೆ: {', '.join(field_names)}."
+            else:
+                spoken = f"✓ Successfully populated {count} field{'s' if count > 1 else ''}: {', '.join(field_names)}."
+        else:
+            if is_kn:
+                spoken = "ಕ್ಷಮಿಸಿ, ಈ ವಿವರಗಳನ್ನು ಹೊಂದಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಹೆಸರು, ಮೊಬೈಲ್, ಅಥವಾ ಇಮೇಲ್ ವಿವರಗಳನ್ನು ಮಾತನಾಡಿ."
+            else:
+                spoken = "I heard you, but couldn't match a specific form field. Please specify your name, email, phone, or answer."
 
         return {
-            "actions": actions,
-            "spoken_confirmation": f"Processed: {transcript}"
+            "actions": unique_actions,
+            "spoken_confirmation": spoken
         }
 
+    async def translate_batch(
+        self,
+        texts: List[str],
+        target_language: str = "kn"
+    ) -> Dict[str, str]:
+        """
+        Translates a batch of webpage text snippets to the target language ('kn' for Kannada, 'en' for English).
+        Combines fast in-memory cache, Google Translate Web API, and Gemini AI with parallel async requests.
+        """
+        if not texts:
+            return {}
+
+        results: Dict[str, str] = {}
+        missing: List[str] = []
+
+        # 1. Check local in-memory cache
+        for text in texts:
+            clean = text.strip()
+            if not clean:
+                continue
+            
+            # Numeric or punctuation only
+            if re.match(r'^[\d\s.,:;()/\-+*#@!$%&]+$', clean):
+                results[text] = text
+                continue
+
+            cache_key = f"{target_language}:{clean.lower()}"
+            if cache_key in _TRANSLATION_CACHE:
+                results[text] = _TRANSLATION_CACHE[cache_key]
+            elif target_language == 'kn' and clean.lower() in _TRANSLATION_CACHE:
+                results[text] = _TRANSLATION_CACHE[clean.lower()]
+            elif target_language == 'en' and f"kn_en:{clean}" in _TRANSLATION_CACHE:
+                results[text] = _TRANSLATION_CACHE[f"kn_en:{clean}"]
+            else:
+                missing.append(text)
+
+        if not missing:
+            return results
+
+        # 2. Parallel translation via Google Translate Web API
+        async def translate_single_gtx(txt: str, target: str, client: httpx.AsyncClient) -> tuple[str, str]:
+            try:
+                encoded = urllib.parse.quote(txt)
+                url = f"https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl={target}&dt=t&q={encoded}"
+                resp = await client.get(url, timeout=6.0)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    translated_text = "".join([item[0] for item in data[0] if item and item[0]])
+                    if translated_text:
+                        return txt, translated_text
+            except Exception as e:
+                pass
+            return txt, ""
+
+        try:
+            async with httpx.AsyncClient() as http_client:
+                tasks = [translate_single_gtx(txt, "kn" if target_language.startswith("kn") else "en", http_client) for txt in missing[:80]]
+                gtx_results = await asyncio.gather(*tasks, return_exceptions=True)
+                
+                still_missing = []
+                for item in gtx_results:
+                    if isinstance(item, tuple) and item[1]:
+                        orig, trans = item
+                        results[orig] = trans
+                        # Cache it
+                        _TRANSLATION_CACHE[f"{target_language}:{orig.strip().lower()}"] = trans
+                    elif isinstance(item, tuple):
+                        still_missing.append(item[0])
+
+                missing = still_missing
+        except Exception as e:
+            print(f"[ALLY AI] Google Translate Web Error: {e}")
+
+        # 3. If any texts are still missing and Gemini is configured, use Gemini batch translation
+        if missing and self.api_key:
+            lang_name = "Kannada (ಕನ್ನಡ)" if target_language.startswith("kn") else "English"
+            prompt = f"""
+            You are an expert Webpage Translator.
+            Translate the following list of webpage text snippets into {lang_name}.
+            Ensure authentic cultural context, appropriate administrative terminology, and preserve formatting.
+
+            Input strings:
+            {json.dumps(missing[:50], ensure_ascii=False)}
+
+            Return a JSON object:
+            {{
+              "translations": {{
+                "original string": "translated string"
+              }}
+            }}
+            """
+            raw = self._generate_with_fallback(prompt, is_json=True)
+            if raw:
+                try:
+                    clean_text = re.sub(r'```(?:json)?\s*', '', raw).strip().rstrip('`').strip()
+                    parsed = json.loads(clean_text)
+                    for k, v in parsed.get("translations", {}).items():
+                        results[k] = v
+                        _TRANSLATION_CACHE[f"{target_language}:{k.strip().lower()}"] = v
+                except Exception as e:
+                    print(f"[ALLY AI] Gemini Translation Batch Error: {e}")
+
+        return results
+
+
 ai_service = AIService()
-
-

@@ -26,22 +26,23 @@
     color: #0f172a;
   }
 
-  /* ── Base form element resets — DayNight Studio spec §4 ── */
+  /* ── Base form element resets — High Contrast Visible Text ── */
   input:not([type="checkbox"]):not([type="radio"]),
   select,
   textarea {
-    @apply bg-white/5 border border-white/10 text-white placeholder-zinc-500
-           rounded-xl px-4 py-3 text-sm outline-none
+    @apply bg-white border border-slate-300 text-slate-900 placeholder-slate-400
+           rounded-xl px-4 py-2.5 text-sm outline-none
            transition duration-150
-           focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500/60;
+           focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600;
   }
 
-  /* Light-mode form element overrides */
-  html.light input:not([type="checkbox"]):not([type="radio"]),
-  html.light select,
-  html.light textarea {
-    @apply bg-white border-slate-200 text-slate-900 placeholder-slate-400
-           focus:ring-emerald-400 focus:border-emerald-400;
+  /* Dark mode specific inputs (only when inside dark containers) */
+  .dark-input,
+  .glass-panel input:not([type="checkbox"]):not([type="radio"]),
+  .glass-panel select,
+  .glass-panel textarea {
+    @apply bg-white/5 border border-white/10 text-white placeholder-zinc-500
+           focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500/60;
   }
 }
 

@@ -22,6 +22,14 @@ export interface PageDocumentLink {
   isPdf: boolean;
 }
 
+export interface PageLinkItem {
+  text: string;
+  url: string;
+  isExternal: boolean;
+  isButton: boolean;
+  id: string;
+}
+
 export interface JargonDefinition {
   term: string;
   meaningEn: string;
@@ -237,6 +245,48 @@ export class DOMAnalyzer {
     });
 
     return docs;
+  }
+
+  /**
+   * Extracts all navigation links, action buttons, and portal entrypoints on the active page
+   */
+  public static extractPageLinks(): PageLinkItem[] {
+    const rawLinks = Array.from(document.querySelectorAll<HTMLAnchorElement | HTMLButtonElement>(
+      'a[href], button:not([type="submit"]), [role="button"], [role="link"], .action-btn'
+    ));
+    const items: PageLinkItem[] = [];
+    const seen = new Set<string>();
+
+    for (const el of rawLinks) {
+      const text = (el.textContent || el.getAttribute('aria-label') || el.getAttribute('title') || '').trim();
+      if (!text || text.length < 2 || text.length > 80) continue;
+      const lower = text.toLowerCase();
+      if (seen.has(lower)) continue;
+      seen.add(lower);
+
+      const isAnchor = el instanceof HTMLAnchorElement;
+      const url = isAnchor ? el.href : '';
+      const isExternal = Boolean(url && !url.includes(window.location.hostname) && url.startsWith('http'));
+      const isButton = !isAnchor || el.getAttribute('role') === 'button';
+
+      let elId = el.getAttribute('data-relay-id') || el.id;
+      if (!elId) {
+        elementCounter++;
+        elId = `relay-link-${elementCounter}`;
+        el.setAttribute('data-relay-id', elId);
+      }
+
+      items.push({
+        text,
+        url: url || '#',
+        isExternal,
+        isButton,
+        id: elId
+      });
+
+      if (items.length >= 35) break;
+    }
+    return items;
   }
 
   /**

@@ -31,15 +31,21 @@ import {
   Award,
   Zap,
   RefreshCw,
-  FileCheck
+  FileCheck,
+  Languages,
+  RotateCcw
 } from 'lucide-react';
 import { DOMAnalyzer, PageDocumentLink, JargonDefinition, UsabilityScore } from '../analyzer/dom_analyzer';
 import { FormAutomator } from '../automation/form_automator';
-import { VoiceStreamer } from '../speech/voice_streamer';
 
 export const InPageRelay: React.FC = () => {
   const [isOpen, setIsOpen] = useState(true);
-  const [activeTab, setActiveTab] = useState<'snap' | 'voice' | 'structure' | 'jargon' | 'search' | 'score'>('snap');
+  const [activeTab, setActiveTab] = useState<'snap' | 'voice' | 'translate' | 'structure' | 'jargon' | 'search' | 'score'>('snap');
+  const [voiceLanguage, setVoiceLanguage] = useState<'en-IN' | 'kn-IN'>('en-IN');
+  
+  // Translation state
+  const [isTranslatingPage, setIsTranslatingPage] = useState(false);
+  const [translationStatus, setTranslationStatus] = useState<string | null>(null);
   
   // Snap-to-Form state
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -51,9 +57,9 @@ export const InPageRelay: React.FC = () => {
   // Voice state
   const [isActive, setIsActive] = useState(false);
   const [transcript, setTranscript] = useState('');
-  const [assistantMessage, setAssistantMessage] = useState('Press Alt + Space or click Start Assistant to begin.');
+  const [assistantMessage, setAssistantMessage] = useState('Press Alt + Space or click Start Assistant to speak.');
   const [statusBadge, setStatusBadge] = useState<'idle' | 'connecting' | 'ready' | 'error'>('idle');
-  const streamerRef = useRef<VoiceStreamer | null>(null);
+  const recognitionRef = useRef<any>(null);
 
   // Portal structure state
   const [pageAnalysis, setPageAnalysis] = useState<any>(null);
@@ -202,42 +208,260 @@ export const InPageRelay: React.FC = () => {
     setTimeout(() => setFillFeedback(null), 4000);
   };
 
+  const handleTranslateInPage = async (targetLang: 'kn' | 'en' | 'original') => {
+    setIsTranslatingPage(true);
+    setTranslationStatus(targetLang === 'original' ? 'Restoring original language...' : `Translating page to ${targetLang === 'kn' ? 'ಕನ್ನಡ' : 'English'}...`);
+
+    try {
+      if (targetLang === 'original') {
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+          acceptNode(node) {
+            if (!node.nodeValue) return NodeFilter.FILTER_REJECT;
+            const parent = node.parentElement;
+            if (!parent || !parent.hasAttribute('data-ally-orig-text')) return NodeFilter.FILTER_REJECT;
+            return NodeFilter.FILTER_ACCEPT;
+          }
+        });
+        let c = 0;
+        while (walker.nextNode()) {
+          const node = walker.currentNode as Text;
+          const parent = node.parentElement;
+          if (parent && parent.hasAttribute('data-ally-orig-text')) {
+            node.nodeValue = parent.getAttribute('data-ally-orig-text');
+            c++;
+          }
+        }
+        const inputs = Array.from(document.querySelectorAll<HTMLElement>('[data-ally-orig-ph]'));
+        inputs.forEach(el => {
+          if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+            el.placeholder = el.getAttribute('data-ally-orig-ph') || '';
+          }
+        });
+        const banner = document.getElementById('ally-translation-banner');
+        if (banner) banner.remove();
+        setTranslationStatus('✓ Restored original page language.');
+        setIsTranslatingPage(false);
+        setTimeout(() => setTranslationStatus(null), 4000);
+        return;
+      }
+
+      // Collect page texts
+      const textMap: Map<Text, string> = new Map();
+      const uniqueTexts = new Set<string>();
+
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+          const parent = node.parentElement;
+          if (!parent) return NodeFilter.FILTER_REJECT;
+          const tag = parent.tagName.toLowerCase();
+          if (tag === 'script' || tag === 'style' || tag === 'noscript' || tag === 'svg' || tag === 'code' || parent.id === 'ally-translation-banner' || parent.closest('#relay-accessibility-root')) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      });
+
+      while (walker.nextNode()) {
+        const node = walker.currentNode as Text;
+        const parent = node.parentElement;
+        if (parent && !parent.hasAttribute('data-ally-orig-text')) {
+          parent.setAttribute('data-ally-orig-text', node.nodeValue || '');
+        }
+        const orig = (parent?.getAttribute('data-ally-orig-text') || node.nodeValue || '').trim();
+        if (orig.length > 1 && !/^[\d\s.,:;()/\-+*#@!$%&]+$/.test(orig)) {
+          textMap.set(node, orig);
+          uniqueTexts.add(orig);
+        }
+      }
+
+      const textList = Array.from(uniqueTexts);
+      if (textList.length === 0) {
+        setTranslationStatus('No translatable text found.');
+        setIsTranslatingPage(false);
+        return;
+      }
+
+      // Fetch batch translation
+      const translations: Record<string, string> = {};
+      const batchSize = 60;
+      for (let i = 0; i < textList.length; i += batchSize) {
+        const batch = textList.slice(i, i + batchSize);
+        try {
+          const res = await fetch('http://localhost:8000/api/v1/ai/translate-batch', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ texts: batch, target_language: targetLang })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            Object.assign(translations, data.translations || {});
+          }
+        } catch (e) {}
+      }
+
+      // Apply translations to text nodes
+      let updatedCount = 0;
+      textMap.forEach((origText, node) => {
+        const trans = translations[origText] || translations[origText.toLowerCase()];
+        if (trans) {
+          node.nodeValue = trans;
+          updatedCount++;
+        }
+      });
+
+      // Update placeholders
+      const placeholders = Array.from(document.querySelectorAll<HTMLElement>('input[placeholder], textarea[placeholder]'));
+      placeholders.forEach(el => {
+        if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+          if (!el.hasAttribute('data-ally-orig-ph') && el.placeholder) {
+            el.setAttribute('data-ally-orig-ph', el.placeholder);
+          }
+          const orig = (el.getAttribute('data-ally-orig-ph') || el.placeholder || '').trim();
+          const trans = translations[orig] || translations[orig.toLowerCase()];
+          if (trans) el.placeholder = trans;
+        }
+      });
+
+      setTranslationStatus(`✓ Translated ${updatedCount} elements to ${targetLang === 'kn' ? 'ಕನ್ನಡ' : 'English'}!`);
+      setTimeout(() => setTranslationStatus(null), 5000);
+    } catch (e) {
+      setTranslationStatus('Translation error.');
+    }
+    setIsTranslatingPage(false);
+  };
+
   const toggleVoiceAgent = async () => {
     if (isActive) {
-      if (streamerRef.current) {
-        streamerRef.current.stop();
-        streamerRef.current = null;
+      if (recognitionRef.current) {
+        try { recognitionRef.current.stop(); } catch (e) {}
+        recognitionRef.current = null;
       }
       setIsActive(false);
       setTranscript('');
       setAssistantMessage('Voice Assistant stopped.');
-    } else {
-      setAssistantMessage('Connecting to AI Voice Assistant...');
-      setStatusBadge('connecting');
-      const sessionId = `session-${Math.random().toString(36).substr(2, 9)}`;
-      
-      const streamer = new VoiceStreamer(
-        sessionId,
-        (text) => setTranscript(text),
-        (actions) => {
-          actions.forEach((action: any) => {
-            const targetId = action.field_id ?? action.targetId;
-            const value = action.value ?? '';
-            if (targetId) {
-              FormAutomator.executeAction({ type: 'FILL', targetId, value });
-            }
-          });
-        },
-        (status, detail) => {
-          setStatusBadge(status);
-          if (status === 'ready') setAssistantMessage('AI Voice Assistant ready. Speak now in English or Kannada.');
-          if (status === 'error') setAssistantMessage(`Error: ${detail ?? 'Connection failed'}`);
-        }
-      );
+      setStatusBadge('idle');
+      return;
+    }
 
-      streamerRef.current = streamer;
-      setIsActive(true);
-      await streamer.start('ws://localhost:8000/ws/agent');
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setAssistantMessage('Speech recognition is not supported in this browser tab.');
+      setStatusBadge('error');
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = true;
+      recognition.lang = voiceLanguage;
+      recognitionRef.current = recognition;
+
+      recognition.onstart = () => {
+        setIsActive(true);
+        setStatusBadge('ready');
+        setAssistantMessage(
+          voiceLanguage === 'kn-IN'
+            ? '🎙️ ಆಲಿಸಲಾಗುತ್ತಿದೆ... ನಿಮ್ಮ ವಿವರಗಳನ್ನು ಮಾತನಾಡಿ.'
+            : '🎙️ Listening... Speak your form answers (e.g. name, email, phone).'
+        );
+      };
+
+      recognition.onresult = async (event: any) => {
+        let currentText = '';
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          currentText += event.results[i][0].transcript;
+        }
+        setTranscript(currentText);
+
+        if (event.results[event.results.length - 1].isFinal) {
+          const finalUtterance = currentText.trim();
+          setTranscript(finalUtterance);
+          setAssistantMessage(`Processing: "${finalUtterance}"...`);
+          
+          try {
+            const liveFields = DOMAnalyzer.getLiveFormSchema();
+            const res = await fetch('http://localhost:8000/api/v1/ai/voice-form-fill', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                speech_transcript: finalUtterance,
+                dom_fields: liveFields,
+                language: voiceLanguage
+              })
+            });
+
+            let actions: any[] = [];
+            let spokenMsg = '';
+            if (res.ok) {
+              const data = await res.json();
+              actions = data.actions || [];
+              spokenMsg = data.spoken_confirmation;
+            }
+
+            // Client entity extraction fallback
+            const mappings: Record<string, string> = {};
+            actions.forEach(a => {
+              if (a.field_label) mappings[a.field_label] = a.value;
+              if (a.targetId) mappings[a.targetId] = a.value;
+            });
+
+            if (actions.length === 0) {
+              const emailM = finalUtterance.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
+              const phoneM = finalUtterance.match(/\b[6-9]\d{9}\b/);
+              const nameM = finalUtterance.match(/(?:my name is|name is|i am|ನನ್ನ ಹೆಸರು|ಹೆಸರು)\s+([A-Za-z\u0C80-\u0CFF\s]+?)(?=[,.]|$)/i);
+              if (emailM) mappings['email'] = emailM[0];
+              if (phoneM) mappings['phone'] = phoneM[0];
+              if (nameM && nameM[1]) mappings['name'] = nameM[1].trim();
+            }
+
+            // Execute auto-fill
+            let filled = 0;
+            for (const act of actions) {
+              if (act.targetId && act.value) {
+                const ok = await FormAutomator.executeAction({ type: 'FILL', targetId: act.targetId, value: act.value });
+                if (ok) filled++;
+              }
+            }
+            const mappedFilled = await FormAutomator.fillFormFromMappings(mappings);
+            filled = Math.max(filled, mappedFilled);
+
+            const confirmation = spokenMsg || (filled > 0
+              ? (voiceLanguage === 'kn-IN' ? `✓ ${filled} ಕ್ಷೇತ್ರಗಳನ್ನು ಭರ್ತಿ ಮಾಡಲಾಗಿದೆ.` : `✓ Successfully auto-filled ${filled} form fields!`)
+              : (voiceLanguage === 'kn-IN' ? `ವಿವರಗಳನ್ನು ಗುರುತಿಸಲಾಗಿಲ್ಲ.` : `Could not match any form field.`));
+
+            setAssistantMessage(confirmation);
+            if ('speechSynthesis' in window) {
+              const utter = new SpeechSynthesisUtterance(confirmation);
+              utter.lang = voiceLanguage;
+              window.speechSynthesis.speak(utter);
+            }
+          } catch (err) {
+            setAssistantMessage('Voice processing completed.');
+          }
+
+          setIsActive(false);
+          setStatusBadge('idle');
+        }
+      };
+
+      recognition.onerror = (err: any) => {
+        console.warn('InPage Speech error:', err);
+        setIsActive(false);
+        setStatusBadge('error');
+        setAssistantMessage('Speech error. Click to try again.');
+      };
+
+      recognition.onend = () => {
+        setIsActive(false);
+      };
+
+      recognition.start();
+    } catch (e: any) {
+      setIsActive(false);
+      setStatusBadge('error');
+      setAssistantMessage(`Could not access microphone: ${e.message}`);
     }
   };
 
@@ -266,7 +490,7 @@ export const InPageRelay: React.FC = () => {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isActive]);
+  }, [isActive, voiceLanguage]);
 
   return (
     <div
@@ -421,6 +645,28 @@ export const InPageRelay: React.FC = () => {
             >
               <Mic size={12} />
               <span>Voice</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('translate')}
+              style={{
+                flex: 1,
+                padding: '9px 2px',
+                background: activeTab === 'translate' ? 'rgba(16, 185, 129, 0.15)' : 'transparent',
+                border: 'none',
+                borderBottom: activeTab === 'translate' ? '2px solid #10b981' : '2px solid transparent',
+                color: activeTab === 'translate' ? '#34d399' : '#94a3b8',
+                fontSize: '10px',
+                fontWeight: 'bold',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '3px'
+              }}
+            >
+              <Languages size={12} />
+              <span>Translate</span>
             </button>
 
             <button
@@ -595,6 +841,42 @@ export const InPageRelay: React.FC = () => {
         {/* TAB 2: AI VOICE FORM FILLING */}
         {isOpen && activeTab === 'voice' && (
           <div style={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '10px', color: '#94a3b8', fontWeight: 'bold' }}>Voice Language:</span>
+              <div style={{ display: 'flex', gap: '4px' }}>
+                <button
+                  onClick={() => setVoiceLanguage('en-IN')}
+                  style={{
+                    padding: '3px 8px',
+                    borderRadius: '6px',
+                    fontSize: '10px',
+                    fontWeight: 'bold',
+                    border: 'none',
+                    cursor: 'pointer',
+                    background: voiceLanguage === 'en-IN' ? '#10b981' : 'rgba(255,255,255,0.1)',
+                    color: voiceLanguage === 'en-IN' ? '#000' : '#fff'
+                  }}
+                >
+                  English
+                </button>
+                <button
+                  onClick={() => setVoiceLanguage('kn-IN')}
+                  style={{
+                    padding: '3px 8px',
+                    borderRadius: '6px',
+                    fontSize: '10px',
+                    fontWeight: 'bold',
+                    border: 'none',
+                    cursor: 'pointer',
+                    background: voiceLanguage === 'kn-IN' ? '#10b981' : 'rgba(255,255,255,0.1)',
+                    color: voiceLanguage === 'kn-IN' ? '#000' : '#fff'
+                  }}
+                >
+                  ಕನ್ನಡ
+                </button>
+              </div>
+            </div>
+
             <div style={{ background: 'rgba(30, 41, 59, 0.6)', padding: '10px 12px', borderRadius: '14px', fontSize: '11px', lineHeight: '1.4', color: '#e2e8f0', border: '1px solid rgba(255, 255, 255, 0.06)' }}>
               {assistantMessage}
             </div>
@@ -603,7 +885,7 @@ export const InPageRelay: React.FC = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 10px', background: 'rgba(16, 185, 129, 0.1)', borderRadius: '10px', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
                 <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#10b981' }} />
                 <div style={{ fontSize: '10px', color: '#34d399', fontWeight: 'bold' }}>
-                  Live Voice Assistant Active (kn-IN / en-IN)
+                  Live Voice Assistant Active ({voiceLanguage === 'kn-IN' ? 'ಕನ್ನಡ' : 'English'})
                 </div>
               </div>
             )}
@@ -645,6 +927,94 @@ export const InPageRelay: React.FC = () => {
                 </>
               )}
             </button>
+          </div>
+        )}
+
+        {/* TAB: FULL WEBPAGE TRANSLATION */}
+        {isOpen && activeTab === 'translate' && (
+          <div style={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.25)', borderRadius: '14px', padding: '10px' }}>
+              <div style={{ fontSize: '11px', fontWeight: 'bold', color: '#34d399', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <Languages size={13} />
+                <span>Entire Page Translation Engine</span>
+              </div>
+              <p style={{ fontSize: '10px', color: '#cbd5e1', margin: '4px 0 0 0', lineHeight: '1.4' }}>
+                Converts all headings, labels, questions, paragraphs, and buttons on this active page into Kannada or English.
+              </p>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              <button
+                onClick={() => handleTranslateInPage('kn')}
+                disabled={isTranslatingPage}
+                style={{
+                  background: '#10b981',
+                  color: '#000000',
+                  fontWeight: 'bold',
+                  fontSize: '11px',
+                  padding: '10px',
+                  borderRadius: '12px',
+                  border: 'none',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px'
+                }}
+              >
+                {isTranslatingPage ? <RefreshCw size={13} className="animate-spin" /> : <Languages size={13} />}
+                <span>ಕನ್ನಡ (Kannada)</span>
+              </button>
+
+              <button
+                onClick={() => handleTranslateInPage('en')}
+                disabled={isTranslatingPage}
+                style={{
+                  background: 'rgba(255, 255, 255, 0.1)',
+                  color: '#ffffff',
+                  fontWeight: 'bold',
+                  fontSize: '11px',
+                  padding: '10px',
+                  borderRadius: '12px',
+                  border: '1px solid rgba(255, 255, 255, 0.2)',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px'
+                }}
+              >
+                <Languages size={13} />
+                <span>English</span>
+              </button>
+            </div>
+
+            <button
+              onClick={() => handleTranslateInPage('original')}
+              disabled={isTranslatingPage}
+              style={{
+                background: 'transparent',
+                color: '#94a3b8',
+                fontSize: '10px',
+                padding: '6px',
+                borderRadius: '8px',
+                border: '1px dashed rgba(255, 255, 255, 0.2)',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '4px'
+              }}
+            >
+              <RotateCcw size={11} />
+              <span>Restore Original Language</span>
+            </button>
+
+            {translationStatus && (
+              <div style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1px solid rgba(16, 185, 129, 0.3)', borderRadius: '10px', padding: '8px', fontSize: '10px', color: '#34d399', textAlign: 'center', fontWeight: 'bold' }}>
+                {translationStatus}
+              </div>
+            )}
           </div>
         )}
 

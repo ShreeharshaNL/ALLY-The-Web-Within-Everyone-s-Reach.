@@ -259,3 +259,39 @@ class TaskSessionLogResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+# --- OCR & Voice Form Automation Schemas ---
+class ExtractDocumentFieldsRequest(BaseModel):
+    image_base64: str
+    id_type_hint: Optional[str] = "Aadhaar"
+
+class ExtractDocumentFieldsResponse(BaseModel):
+    fullName: str
+    dob: str
+    gender: str
+    idNumber: str
+    idType: str
+    confidence: int
+
+class VoiceFormFillFieldItem(BaseModel):
+    id: str
+    label: str
+    type: Optional[str] = "text"
+    options: Optional[List[str]] = None
+    required: Optional[bool] = False
+    currentValue: Optional[Any] = None
+
+class VoiceFormFillRequest(BaseModel):
+    transcript: str
+    language: Optional[str] = "en-IN"
+    fields: List[VoiceFormFillFieldItem] = []
+
+class FormFillAction(BaseModel):
+    type: str = "FILL"
+    targetId: str
+    value: Any
+
+class VoiceFormFillResponse(BaseModel):
+    actions: List[FormFillAction] = []
+    spokenResponse: str
+    spokenResponseKannada: Optional[str] = None
