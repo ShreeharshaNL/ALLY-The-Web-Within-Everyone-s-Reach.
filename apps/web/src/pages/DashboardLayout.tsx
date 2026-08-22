@@ -33,11 +33,11 @@ export const DashboardLayout: React.FC = () => {
             className="bg-zinc-900/60 backdrop-blur-xl rounded-2xl p-6 border border-white/10 shadow-xl space-y-4"
           >
             <div className="flex items-center gap-3.5">
-              <img
-                src={user?.avatar_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.email || 'User'}`}
-                alt="Google Avatar"
-                className="w-12 h-12 rounded-xl bg-zinc-800 border border-zinc-700 object-cover"
-              />
+              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 p-0.5 shadow-md shrink-0 flex items-center justify-center">
+                <div className="w-full h-full bg-zinc-950 rounded-[10px] flex items-center justify-center">
+                  <User className="w-6 h-6 text-emerald-400" />
+                </div>
+              </div>
               <div className="overflow-hidden">
                 <h2 className="font-bold text-sm text-zinc-100 truncate">
                   {user?.full_name || user?.email?.split('@')[0] || 'Citizen'}

@@ -17,14 +17,10 @@ import {
 import {
   Mic, MicOff, Volume2, Sparkles, Check, ArrowRight,
   Shield, Globe, Eye, X, AlertTriangle, RotateCcw,
+  PhoneCall, Bot
 } from 'lucide-react';
 import { PageAnalysisResult, TaskPlan, TaskStep } from '@relay/shared-types';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Helpers
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** Returns true if a form element already has a meaningful value. */
 function elementIsAlreadyFilled(elementId: string): boolean {
   const el = document.querySelector<HTMLElement>(`[data-relay-id="${elementId}"]`);
   if (!el) return false;
@@ -41,31 +37,22 @@ function elementIsAlreadyFilled(elementId: string): boolean {
   return false;
 }
 
-/** Attempts a navigation action described by voice (back, forward, submit, click). */
 function tryPageNavigation(utterance: string): boolean {
   const lower = utterance.toLowerCase();
-
-  // Submit / confirm
   if (/\b(submit|send|apply|ಸಲ್ಲಿಸಿ|submit\s*application)\b/.test(lower)) {
     const btn =
       document.getElementById('btn_submit_citizen_application') ||
       document.querySelector<HTMLButtonElement>('button[type="submit"]');
     if (btn) { btn.click(); return true; }
   }
-
-  // Go back
   if (/\b(go\s*back|back|previous\s*page|ಹಿಂದೆ|ಹಿಂದಿನ)\b/.test(lower)) {
     window.history.back();
     return true;
   }
-
-  // Go forward
   if (/\b(go\s*forward|forward|next\s*page|ಮುಂದೆ)\b/.test(lower)) {
     window.history.forward();
     return true;
   }
-
-  // Scroll up / down
   if (/\b(scroll\s*up|ಮೇಲೆ\s*ಸ್ಕ್ರಾಲ್)\b/.test(lower)) {
     window.scrollBy({ top: -300, behavior: 'smooth' });
     return true;
@@ -74,8 +61,6 @@ function tryPageNavigation(utterance: string): boolean {
     window.scrollBy({ top: 300, behavior: 'smooth' });
     return true;
   }
-
-  // Click any visible button/link by text content
   const clickMatch = lower.match(/\bclick\s+(?:on\s+)?(.+)$/) ||
                      lower.match(/\bpress\s+(?:the\s+)?(.+?)(?:\s+button)?$/);
   if (clickMatch) {
@@ -88,13 +73,8 @@ function tryPageNavigation(utterance: string): boolean {
       }
     }
   }
-
   return false;
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Component
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const DemoRelayAssistant: React.FC = () => {
   const { profile } = useAuth();
@@ -102,7 +82,7 @@ export const DemoRelayAssistant: React.FC = () => {
   const isKannada = preferences.preferredSpeechLang === 'kn-IN';
   const language = isKannada ? 'kn-IN' : 'en-IN';
 
-  const [isOpen, setIsOpen] = useState(true);
+  const [isOpen, setIsOpen] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [statusMessage, setStatusMessage] = useState(
@@ -115,7 +95,58 @@ export const DemoRelayAssistant: React.FC = () => {
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [simplifiedText, setSimplifiedText] = useState<string | null>(null);
 
-  // Use refs so closures always see the latest values
+  const [assistantMode, setAssistantMode] = useState<'voice' | 'chat'>('voice');
+  const [chatInput, setChatInput] = useState('');
+  const [chatMessages, setChatMessages] = useState<{ sender: 'user' | 'assistant'; text: string; timestamp: string }[]>(() => {
+    try {
+      const saved = localStorage.getItem('relay_chat_history');
+      return saved ? JSON.parse(saved) : [
+        { sender: 'assistant', text: 'Hello! I am ALLY, your accessibility assistant. How can I help you today?', timestamp: new Date().toLocaleTimeString() }
+      ];
+    } catch {
+      return [
+        { sender: 'assistant', text: 'Hello! I am ALLY, your accessibility assistant. How can I help you today?', timestamp: new Date().toLocaleTimeString() }
+      ];
+    }
+  });
+
+  useEffect(() => {
+    localStorage.setItem('relay_chat_history', JSON.stringify(chatMessages));
+  }, [chatMessages]);
+
+  const handleChatSend = async (textToSend?: string) => {
+    const query = textToSend || chatInput;
+    if (!query.trim()) return;
+
+    const userMsg = { sender: 'user' as const, text: query, timestamp: new Date().toLocaleTimeString() };
+    setChatMessages(prev => [...prev, userMsg]);
+    setChatInput('');
+
+    // Add immediate placeholder for assistant response
+    setChatMessages(prev => [...prev, { sender: 'assistant', text: 'Thinking...', timestamp: new Date().toLocaleTimeString() }]);
+
+    const faqAnswers: Record<string, string> = {
+      'help': 'I can help you fill the form, explain statutory guidelines, or translate terms. Say "fill form" to start autofill.',
+      'fill': 'To fill the form, click the "Fill Form" button or upload your Aadhaar/PAN Card.',
+      'document': 'You can upload your Aadhaar or PAN card using the Quick Document Autofill box at the top of the form.',
+      'contact': 'For support, call the toll-free number at 1800-425-0000 or click the Escalate button.',
+    };
+
+    const matchKey = Object.keys(faqAnswers).find(key => query.toLowerCase().includes(key));
+    const finalAnswer = matchKey ? faqAnswers[matchKey] : "I'm processing your request. If you need urgent assistance, you can click the 'Escalate' button.";
+
+    setTimeout(() => {
+      setChatMessages(prev => {
+        const copy = [...prev];
+        const last = copy[copy.length - 1];
+        if (last && last.sender === 'assistant') {
+          last.text = finalAnswer;
+        }
+        return copy;
+      });
+    }, 800);
+  };
+
   const taskPlanRef = useRef<TaskPlan | null>(null);
   const currentStepIndexRef = useRef<number>(0);
   const showConfirmRef = useRef<boolean>(false);
@@ -128,7 +159,6 @@ export const DemoRelayAssistant: React.FC = () => {
   analysisRef.current = analysis;
   isOpenRef.current = isOpen;
 
-  // ── TEARDOWN on close ──────────────────────────────────────────────────────
   const closeAssistant = useCallback(() => {
     SpeechEngine.stopSpeaking();
     SpeechEngine.stopListening();
@@ -141,7 +171,6 @@ export const DemoRelayAssistant: React.FC = () => {
     setShowConfirmModal(false);
   }, []);
 
-  // ── OPEN / GREET ───────────────────────────────────────────────────────────
   const runAnalysisAndGreet = useCallback(async () => {
     setStatusMessage(I18N[language]?.analyzing || 'Analyzing page…');
     const result = DOMAnalyzer.analyzePage();
@@ -156,14 +185,11 @@ export const DemoRelayAssistant: React.FC = () => {
     await SpeechEngine.speak(greet, language);
     setIsSpeaking(false);
 
-    // Auto-start listening after greeting
     setTimeout(() => {
       if (isOpenRef.current) SpeechEngine.startListening();
     }, 300);
   }, [isKannada, language]);
 
-  // ── BARGE-IN: stop speaking when user starts talking ──────────────────────
-  // We hook into the STT onresult to cancel TTS immediately
   const handleBargeIn = useCallback(() => {
     if (SpeechEngine['isSpeaking']) {
       SpeechEngine.stopSpeaking();
@@ -171,14 +197,12 @@ export const DemoRelayAssistant: React.FC = () => {
     }
   }, []);
 
-  // ── INIT STT ──────────────────────────────────────────────────────────────
   useEffect(() => {
     SpeechEngine.setLanguage(language);
     SpeechEngine.setRate(preferences.voiceSpeed || 0.92);
 
     SpeechEngine.initSTT(
       (transcript, isFinal) => {
-        // Barge-in: if assistant is speaking and user speaks, cut it off
         handleBargeIn();
         setUserTranscript(transcript);
         if (isFinal) {
@@ -210,10 +234,8 @@ export const DemoRelayAssistant: React.FC = () => {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [language, preferences.voiceSpeed]);
 
-  // ── VOICE TOGGLE ──────────────────────────────────────────────────────────
   const toggleVoice = () => {
     if (isListening) {
       SpeechEngine.stopListening();
@@ -222,14 +244,12 @@ export const DemoRelayAssistant: React.FC = () => {
     }
   };
 
-  // ── MAIN UTTERANCE HANDLER ────────────────────────────────────────────────
   const handleUserUtterance = async (utterance: string) => {
     const clean = utterance.trim();
     if (!clean) return;
     setStatusMessage(`Heard: "${clean}"`);
     setUserTranscript('');
 
-    // 1. NAVIGATION commands (go back, submit, scroll, click button…)
     const navigated = tryPageNavigation(clean);
     if (navigated) {
       const ack = isKannada ? 'ಮಾಡಲಾಗಿದೆ.' : 'Done.';
@@ -241,7 +261,6 @@ export const DemoRelayAssistant: React.FC = () => {
       return;
     }
 
-    // 2. In-task navigation (e.g. "go back to name", "wrong input")
     const plan = taskPlanRef.current;
     const stepIdx = currentStepIndexRef.current;
     if (plan && plan.steps.length > 0) {
@@ -283,7 +302,6 @@ export const DemoRelayAssistant: React.FC = () => {
       }
     }
 
-    // 3. Submission confirmation dialogue
     if (showConfirmRef.current) {
       const lower = clean.toLowerCase();
       if (/\b(yes|submit|ಸಲ್ಲಿಸಿ|ಹೌದು|confirm|ok|okay|proceed)\b/.test(lower)) {
@@ -302,7 +320,6 @@ export const DemoRelayAssistant: React.FC = () => {
       return;
     }
 
-    // 4. Active task step: process field answer
     if (plan && stepIdx < plan.steps.length) {
       const step = plan.steps[stepIdx];
       if (step && step.action !== 'confirm_submit') {
@@ -311,7 +328,6 @@ export const DemoRelayAssistant: React.FC = () => {
       }
     }
 
-    // 5. General intent understanding
     try {
       const data = await api.ai.understandIntent(clean, language, {
         title: document.title,
@@ -321,10 +337,8 @@ export const DemoRelayAssistant: React.FC = () => {
       if (data.intent === 'switch_language') {
         toggleLanguage();
         setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 800);
-
       } else if (data.intent === 'fill_form') {
         await startFormAutomationFlow();
-
       } else if (data.intent === 'read_page') {
         const a = analysisRef.current || DOMAnalyzer.analyzePage();
         setAnalysis(a);
@@ -332,7 +346,6 @@ export const DemoRelayAssistant: React.FC = () => {
         AccessibilityCompanion.readPage(a, language);
         setIsSpeaking(false);
         setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 300);
-
       } else if (data.intent === 'read_headings') {
         const a = analysisRef.current || DOMAnalyzer.analyzePage();
         setAnalysis(a);
@@ -340,13 +353,10 @@ export const DemoRelayAssistant: React.FC = () => {
         AccessibilityCompanion.readHeadings(a.headings, language);
         setIsSpeaking(false);
         setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 300);
-
       } else if (data.intent === 'explain_page') {
         await handleExplainPage();
-
       } else if (data.intent === 'stop' || data.intent === 'close') {
         closeAssistant();
-
       } else if (data.intent === 'high_contrast') {
         toggleHighContrast();
         const msg = isKannada ? 'ಹೈ ಕಾಂಟ್ರಾಸ್ಟ್ ಬದಲಾಯಿಸಲಾಗಿದೆ.' : 'High contrast toggled.';
@@ -354,14 +364,12 @@ export const DemoRelayAssistant: React.FC = () => {
         await SpeechEngine.speak(msg, language);
         setIsSpeaking(false);
         setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 300);
-
       } else if (data.intent === 'navigate_back') {
         window.history.back();
         const msg = isKannada ? 'ಹಿಂದಿನ ಪುಟಕ್ಕೆ ಹೋಗುತ್ತಿದ್ದೇನೆ.' : 'Going back.';
         setIsSpeaking(true);
         await SpeechEngine.speak(msg, language);
         setIsSpeaking(false);
-
       } else if (data.intent === 'navigate_submit') {
         const btn =
           document.getElementById('btn_submit_citizen_application') ||
@@ -373,9 +381,7 @@ export const DemoRelayAssistant: React.FC = () => {
           setIsSpeaking(false);
           btn.click();
         }
-
       } else {
-        // Free-form / unknown: still give spoken response and keep listening
         const resp = (isKannada && data.speechResponseKannada)
           ? data.speechResponseKannada
           : data.speechResponse;
@@ -386,7 +392,6 @@ export const DemoRelayAssistant: React.FC = () => {
         setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 300);
       }
     } catch (_e) {
-      // Fallback pattern matching when API fails
       const lower = clean.toLowerCase();
       if (lower.includes('fill') || lower.includes('ಭರ್ತಿ')) {
         await startFormAutomationFlow();
@@ -404,15 +409,12 @@ export const DemoRelayAssistant: React.FC = () => {
                     document.querySelector<HTMLButtonElement>('button[type="submit"]');
         if (btn) btn.click();
       } else {
-        // Re-listen anyway so the user isn't left hanging
         setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 300);
       }
     }
   };
 
-  // ── FORM AUTOMATION ────────────────────────────────────────────────────────
   const startFormAutomationFlow = async () => {
-    // Always re-scan the live DOM so we pick up any manual changes
     const freshAnalysis = DOMAnalyzer.analyzePage();
     setAnalysis(freshAnalysis);
 
@@ -439,7 +441,6 @@ export const DemoRelayAssistant: React.FC = () => {
 
       executeTaskStep(planData.taskPlan, 0);
     } catch (e) {
-      console.error('Plan creation failed', e);
       const errMsg = isKannada
         ? 'ಯೋಜನೆ ರಚಿಸಲು ವಿಫಲವಾಗಿದೆ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.'
         : 'Could not create a form plan. Please try again.';
@@ -452,13 +453,12 @@ export const DemoRelayAssistant: React.FC = () => {
   };
 
   const executeTaskStep = async (plan: TaskPlan, index: number) => {
-    if (!isOpenRef.current) return; // assistant was closed mid-flow
+    if (!isOpenRef.current) return;
     if (index >= plan.steps.length) return;
 
     setCurrentStepIndex(index);
     const step = plan.steps[index];
 
-    // ── Re-scan DOM to see if the user already filled this field manually ──
     if (step.elementId && elementIsAlreadyFilled(step.elementId)) {
       const skipMsg = isKannada
         ? `${step.elementLabel} ಈಗಾಗಲೇ ಭರ್ತಿ ಮಾಡಲಾಗಿದೆ. ಮುಂದಿನ ಕ್ಷೇತ್ರಕ್ಕೆ ಹೋಗುತ್ತಿದ್ದೇನೆ.`
@@ -471,7 +471,6 @@ export const DemoRelayAssistant: React.FC = () => {
       return;
     }
 
-    // Auto-fill from profile if value known
     if (step.value && step.action !== 'confirm_submit' && step.status !== 'active') {
       const fillMsg = isKannada
         ? `${step.elementLabel} ಪ್ರೊಫೈಲ್‌ನಿಂದ ಭರ್ತಿ ಮಾಡಲಾಗಿದೆ.`
@@ -485,7 +484,6 @@ export const DemoRelayAssistant: React.FC = () => {
       return;
     }
 
-    // Confirmation step
     if (step.action === 'confirm_submit') {
       setShowConfirmModal(true);
       const q = isKannada ? (step.kannadaPrompt || step.questionPrompt!) : step.questionPrompt!;
@@ -497,7 +495,6 @@ export const DemoRelayAssistant: React.FC = () => {
       return;
     }
 
-    // Ask user for this field
     const prompt = isKannada ? (step.kannadaPrompt || step.questionPrompt!) : step.questionPrompt!;
     setStatusMessage(`Step ${index + 1}/${plan.steps.length}: ${prompt}`);
 
@@ -594,7 +591,6 @@ export const DemoRelayAssistant: React.FC = () => {
     setTimeout(() => { if (isOpenRef.current) SpeechEngine.startListening(); }, 300);
   };
 
-  // ── RENDER ─────────────────────────────────────────────────────────────────
   return (
     <>
       {/* Floating trigger button */}
@@ -619,7 +615,7 @@ export const DemoRelayAssistant: React.FC = () => {
       {isOpen && (
         <aside
           role="region"
-          aria-label="ALLY Floating Voice Assistant"
+          aria-label="ALLY Floating Assistant"
           className="fixed bottom-24 right-6 w-96 max-h-[82vh] overflow-y-auto z-50 bg-white rounded-3xl p-6 border border-slate-200 shadow-2xl space-y-4 font-sans text-slate-800"
         >
           {/* Header */}
@@ -643,7 +639,6 @@ export const DemoRelayAssistant: React.FC = () => {
               >
                 {isKannada ? 'ಕನ್ನಡ' : 'EN'}
               </button>
-              {/* ✕ now fully stops voice before closing */}
               <button
                 onClick={closeAssistant}
                 className="p-1 text-slate-400 hover:text-slate-600 text-lg font-bold"
@@ -654,153 +649,242 @@ export const DemoRelayAssistant: React.FC = () => {
             </div>
           </div>
 
-          {/* Status / live transcript */}
-          <div className={`p-4 rounded-2xl border text-xs leading-relaxed transition ${
-            isListening ? 'bg-amber-50 border-amber-300' :
-            isSpeaking ? 'bg-sky-50 border-sky-200' :
-            'bg-slate-50 border-slate-200'
-          }`}>
-            <div className="font-bold mb-1 flex items-center gap-1.5 text-slate-900">
-              <span className={`w-2.5 h-2.5 rounded-full ${
-                isListening ? 'bg-rose-500 animate-ping' :
-                isSpeaking ? 'bg-sky-500 animate-pulse' :
-                'bg-emerald-500'
-              }`} />
-              <span>
-                {isListening
-                  ? (isKannada ? 'ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದ್ದೇನೆ... (ಮಾತನಾಡಿ)' : 'Listening… (speak naturally or interrupt me)')
-                  : isSpeaking
-                  ? (isKannada ? 'ಮಾತನಾಡುತ್ತಿದ್ದೇನೆ...' : 'Speaking… (interrupt me anytime)')
-                  : '📢 Assistant Status'}
-              </span>
-            </div>
-            <p className="text-slate-700 font-medium">{statusMessage}</p>
-            {userTranscript && (
-              <p className="text-emerald-800 text-[11px] mt-1 font-semibold">"{userTranscript}"</p>
-            )}
-          </div>
-
-          {/* Core action buttons */}
-          <div className="grid grid-cols-2 gap-2">
+          {/* Mode Switcher */}
+          <div className="flex bg-slate-100 p-1 rounded-xl">
             <button
-              onClick={toggleVoice}
-              className={`col-span-2 py-3 px-4 rounded-xl text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md transition ${
-                isListening ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-700 hover:bg-emerald-800'
+              onClick={() => setAssistantMode('voice')}
+              className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition ${
+                assistantMode === 'voice' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500'
               }`}
             >
-              {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-              <span>
-                {isListening
-                  ? (isKannada ? 'ಧ್ವನಿ ನಿಲ್ಲಿಸಿ' : 'Stop Listening')
-                  : (isKannada ? 'ಧ್ವನಿ ಪ್ರಾರಂಭಿಸಿ' : 'Start Listening')}
-              </span>
+              🎙️ Voice Mode
             </button>
-
             <button
-              onClick={startFormAutomationFlow}
-              className="py-2.5 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold transition flex items-center justify-center gap-1.5"
+              onClick={() => setAssistantMode('chat')}
+              className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition ${
+                assistantMode === 'chat' ? 'bg-white shadow-sm text-slate-800' : 'text-slate-500'
+              }`}
             >
-              <span>✍️</span>
-              <span>{isKannada ? 'ಫಾರ್ಮ್ ಭರ್ತಿ ಮಾಡಿ' : 'Fill Form'}</span>
-            </button>
-
-            <button
-              onClick={() => {
-                const a = analysis || DOMAnalyzer.analyzePage();
-                setAnalysis(a);
-                AccessibilityCompanion.readPage(a, language);
-              }}
-              className="py-2.5 px-3 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-700 text-xs font-bold transition flex items-center justify-center gap-1.5"
-            >
-              <span>🔊</span>
-              <span>{isKannada ? 'ಪುಟ ಓದಿ' : 'Read Page'}</span>
-            </button>
-
-            <button
-              onClick={handleExplainPage}
-              className="py-2.5 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold transition flex items-center justify-center gap-1.5"
-            >
-              <span>💡</span>
-              <span>{isKannada ? 'ವಿವರಿಸಿ' : 'Explain Page'}</span>
-            </button>
-
-            <button
-              onClick={toggleHighContrast}
-              className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-1.5"
-            >
-              <span>👁️</span>
-              <span>{preferences.highContrast ? 'Contrast ON' : 'High Contrast'}</span>
-            </button>
-
-            {/* Navigation shortcuts */}
-            <button
-              onClick={() => window.history.back()}
-              className="py-2.5 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold transition flex items-center justify-center gap-1.5"
-            >
-              <span>⬅️</span>
-              <span>{isKannada ? 'ಹಿಂದೆ ಹೋಗಿ' : 'Go Back'}</span>
-            </button>
-
-            <button
-              onClick={() => {
-                const btn = document.getElementById('btn_submit_citizen_application') ||
-                            document.querySelector<HTMLButtonElement>('button[type="submit"]');
-                if (btn) btn.click();
-              }}
-              className="py-2.5 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold transition flex items-center justify-center gap-1.5"
-            >
-              <span>✅</span>
-              <span>{isKannada ? 'ಫಾರ್ಮ್ ಸಲ್ಲಿಸಿ' : 'Submit Form'}</span>
+              💬 Chat Mode
             </button>
           </div>
 
-          {/* Voice tips */}
-          <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-[11px] text-slate-500 space-y-1">
-            <span className="font-bold text-slate-700 block">🗣️ You can say at any time:</span>
-            <ul className="list-disc list-inside space-y-0.5 text-slate-600">
-              <li>"Fill form" / "ಫಾರ್ಮ್ ಭರ್ತಿ ಮಾಡಿ"</li>
-              <li>"Go back" / "Submit" / "Read page"</li>
-              <li>"Wrong input" / "Go back to Mobile Number"</li>
-              <li>"Explain this page" / "Switch to Kannada"</li>
-              <li>Interrupt me while I'm speaking — I'll stop and listen</li>
-            </ul>
-          </div>
-
-          {/* Simplified explanation */}
-          {simplifiedText && (
-            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-900 space-y-1">
-              <strong className="block font-bold">💡 Simplified:</strong>
-              <p>{simplifiedText}</p>
-            </div>
-          )}
-
-          {/* Submission confirmation guard */}
-          {showConfirmModal && (
-            <div className="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 text-rose-900 text-xs space-y-2">
-              <div className="font-extrabold flex items-center gap-1.5 text-sm text-rose-800">
-                <AlertTriangle className="w-4 h-4 text-rose-600" />
-                <span>{isKannada ? 'ಅಂತಿಮ ಸಲ್ಲಿಕೆ ದೃಢೀಕರಣ' : 'Submission Confirmation Required'}</span>
+          {assistantMode === 'voice' ? (
+            <>
+              {/* Voice Assistant Controls */}
+              {/* Status / live transcript */}
+              <div className={`p-4 rounded-2xl border text-xs leading-relaxed transition ${
+                isListening ? 'bg-amber-50 border-amber-300' :
+                isSpeaking ? 'bg-sky-50 border-sky-200' :
+                'bg-slate-50 border-slate-200'
+              }`}>
+                <div className="font-bold mb-1 flex items-center gap-1.5 text-slate-900">
+                  <span className={`w-2.5 h-2.5 rounded-full ${
+                    isListening ? 'bg-rose-500 animate-ping' :
+                    isSpeaking ? 'bg-sky-500 animate-pulse' :
+                    'bg-emerald-500'
+                  }`} />
+                  <span>
+                    {isListening
+                      ? (isKannada ? 'ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದ್ದೇನೆ... (ಮಾತನಾಡಿ)' : 'Listening… (speak naturally or interrupt me)')
+                      : isSpeaking
+                      ? (isKannada ? 'ಮಾತನಾಡುತ್ತಿದ್ದೇನೆ...' : 'Speaking… (interrupt me anytime)')
+                      : '📢 Assistant Status'}
+                  </span>
+                </div>
+                <p className="text-slate-700 font-medium">{statusMessage}</p>
+                {userTranscript && (
+                  <p className="text-emerald-800 text-[11px] mt-1 font-semibold">"{userTranscript}"</p>
+                )}
               </div>
-              <p className="text-[11px] text-rose-700 leading-relaxed">
-                {isKannada
-                  ? 'ಎಲ್ಲಾ ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ಒಪ್ಪಿಗೆಯ ನಂತರವೇ ಫಾರ್ಮ್ ಸಲ್ಲಿಸಲಾಗುತ್ತದೆ.'
-                  : 'ALLY never silently submits forms. Would you like to proceed? Say "yes" or "no".'}
-              </p>
-              <div className="flex gap-2 pt-1">
+
+              {/* Core action buttons */}
+              <div className="grid grid-cols-2 gap-2">
                 <button
-                  onClick={executeFinalSubmission}
-                  className="flex-1 py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow transition"
+                  onClick={toggleVoice}
+                  className={`col-span-2 py-3 px-4 rounded-xl text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md transition ${
+                    isListening ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-700 hover:bg-emerald-800'
+                  }`}
                 >
-                  ✓ {isKannada ? 'ಹೌದು, ಸಲ್ಲಿಸಿ' : 'Yes, Submit'}
+                  {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  <span>
+                    {isListening
+                      ? (isKannada ? 'ಧ್ವನಿ ನಿಲ್ಲಿಸಿ' : 'Stop Listening')
+                      : (isKannada ? 'ಧ್ವನಿ ಪ್ರಾರಂಭಿಸಿ' : 'Start Listening')}
+                  </span>
                 </button>
+
                 <button
-                  onClick={() => setShowConfirmModal(false)}
-                  className="flex-1 py-2 px-3 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-xs transition"
+                  onClick={startFormAutomationFlow}
+                  className="py-2.5 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold transition flex items-center justify-center gap-1.5"
                 >
-                  ✕ {isKannada ? 'ರದ್ದುಮಾಡಿ' : 'Cancel'}
+                  <span>✍️</span>
+                  <span>{isKannada ? 'ಫಾರ್ಮ್ ಭರ್ತಿ ಮಾಡಿ' : 'Fill Form'}</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    const a = analysis || DOMAnalyzer.analyzePage();
+                    setAnalysis(a);
+                    AccessibilityCompanion.readPage(a, language);
+                  }}
+                  className="py-2.5 px-3 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-700 text-xs font-bold transition flex items-center justify-center gap-1.5"
+                >
+                  <span>🔊</span>
+                  <span>{isKannada ? 'ಪುಟ ಓದಿ' : 'Read Page'}</span>
+                </button>
+
+                <button
+                  onClick={handleExplainPage}
+                  className="py-2.5 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold transition flex items-center justify-center gap-1.5"
+                >
+                  <span>💡</span>
+                  <span>{isKannada ? 'ವಿವರಿಸಿ' : 'Explain Page'}</span>
+                </button>
+
+                <button
+                  onClick={toggleHighContrast}
+                  className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-1.5"
+                >
+                  <span>👁️</span>
+                  <span>{preferences.highContrast ? 'Contrast ON' : 'High Contrast'}</span>
+                </button>
+
+                {/* Navigation shortcuts */}
+                <button
+                  onClick={() => window.history.back()}
+                  className="py-2.5 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold transition flex items-center justify-center gap-1.5"
+                >
+                  <span>⬅️</span>
+                  <span>{isKannada ? 'ಹಿಂದೆ ಹೋಗಿ' : 'Go Back'}</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    const btn = document.getElementById('btn_submit_citizen_application') ||
+                                document.querySelector<HTMLButtonElement>('button[type="submit"]');
+                    if (btn) btn.click();
+                  }}
+                  className="py-2.5 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold transition flex items-center justify-center gap-1.5"
+                >
+                  <span>✅</span>
+                  <span>{isKannada ? 'ಫಾರ್ಮ್ ಸಲ್ಲಿಸಿ' : 'Submit Form'}</span>
                 </button>
               </div>
-            </div>
+
+              {/* Voice tips */}
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-[11px] text-slate-500 space-y-1">
+                <span className="font-bold text-slate-700 block">🗣️ You can say at any time:</span>
+                <ul className="list-disc list-inside space-y-0.5 text-slate-600">
+                  <li>"Fill form" / "ಫಾರ್ಮ್ ಭರ್ತಿ ಮಾಡಿ"</li>
+                  <li>"Go back" / "Submit" / "Read page"</li>
+                  <li>"Wrong input" / "Go back to Mobile Number"</li>
+                  <li>"Explain this page" / "Switch to Kannada"</li>
+                  <li>Interrupt me while I'm speaking — I'll stop and listen</li>
+                </ul>
+              </div>
+
+              {/* Simplified explanation */}
+              {simplifiedText && (
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-900 space-y-1">
+                  <strong className="block font-bold">💡 Simplified:</strong>
+                  <p>{simplifiedText}</p>
+                </div>
+              )}
+
+              {/* Submission confirmation guard */}
+              {showConfirmModal && (
+                <div className="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 text-rose-900 text-xs space-y-2">
+                  <div className="font-extrabold flex items-center gap-1.5 text-sm text-rose-800">
+                    <AlertTriangle className="w-4 h-4 text-rose-600" />
+                    <span>{isKannada ? 'ಅಂತಿಮ ಸಲ್ಲಿಕೆ ದೃಢೀಕರಣ' : 'Submission Confirmation Required'}</span>
+                  </div>
+                  <p className="text-[11px] text-rose-700 leading-relaxed">
+                    {isKannada
+                      ? 'ಎಲ್ಲಾ ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ಒಪ್ಪಿಗೆಯ ನಂತರವೇ ಫಾರ್ಮ್ ಸಲ್ಲಿಸಲಾಗುತ್ತದೆ.'
+                      : 'ALLY never silently submits forms. Would you like to proceed? Say "yes" or "no".'}
+                  </p>
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      onClick={executeFinalSubmission}
+                      className="flex-1 py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow transition"
+                    >
+                      ✓ {isKannada ? 'ಹೌದು, ಸಲ್ಲಿಸಿ' : 'Yes, Submit'}
+                    </button>
+                    <button
+                      onClick={() => setShowConfirmModal(false)}
+                      className="flex-1 py-2 px-3 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-xs transition"
+                    >
+                      ✕ {isKannada ? 'ರದ್ದುಮಾಡಿ' : 'Cancel'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              {/* Chat Panel */}
+              <div className="flex flex-col h-80 border border-slate-100 rounded-2xl overflow-hidden bg-slate-50">
+                {/* Messages body */}
+                <div className="flex-1 p-3 overflow-y-auto space-y-3">
+                  {chatMessages.map((msg, i) => (
+                    <div
+                      key={i}
+                      className={`flex flex-col max-w-[80%] ${
+                        msg.sender === 'user' ? 'ml-auto items-end' : 'mr-auto items-start'
+                      }`}
+                    >
+                      <div
+                        className={`p-3 rounded-2xl text-xs font-medium leading-relaxed shadow-sm ${
+                          msg.sender === 'user'
+                            ? 'bg-emerald-700 text-white rounded-br-none'
+                            : 'bg-white text-slate-800 rounded-bl-none border border-slate-200'
+                        }`}
+                      >
+                        {msg.text}
+                      </div>
+                      <span className="text-[9px] text-slate-400 mt-1 px-1">{msg.timestamp}</span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Input field & action */}
+                <div className="p-2 bg-white border-t border-slate-100 flex gap-1.5 items-center">
+                  <input
+                    type="text"
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleChatSend();
+                    }}
+                    placeholder="Ask me anything..."
+                    className="flex-1 px-3 py-1.5 border border-slate-200 rounded-xl text-xs focus:ring-1 focus:ring-emerald-500 focus:outline-none"
+                  />
+                  <button
+                    onClick={() => handleChatSend()}
+                    className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl transition"
+                  >
+                    Send
+                  </button>
+                </div>
+              </div>
+
+              {/* FAQ Escalation Box */}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center justify-between">
+                <div className="space-y-0.5 text-left">
+                  <span className="text-[10px] font-bold text-slate-700 block">Stuck or need a human?</span>
+                  <span className="text-[9px] text-slate-500 block">Escalate query with complete form context.</span>
+                </div>
+                <button
+                  onClick={() => {
+                    alert("Escalating session context to a support officer. A representative will connect shortly.");
+                  }}
+                  className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-bold rounded-lg transition shadow-sm whitespace-nowrap"
+                >
+                  Escalate
+                </button>
+              </div>
+            </>
           )}
         </aside>
       )}

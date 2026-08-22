@@ -1,6 +1,7 @@
 /**
  * Relay Extension Storage Manager
  * Safely persists accessibility settings, user profile cache, and API configurations.
+ * Supports chrome.storage.sync for cross-device prefs & chrome.storage.local for offline caching.
  */
 
 import { AccessibilityPreferences, UserProfile, PrivacySettings } from '@relay/shared-types';
@@ -15,26 +16,30 @@ const DEFAULT_PREFERENCES: AccessibilityPreferences = {
   showFocusRing: true,
   focusRingColor: '#f59e0b',
   audioFeedbackEnabled: true,
-  keyboardShortcutsEnabled: true
-};
-
-const DEFAULT_PRIVACY: PrivacySettings = {
-  allowLocalProfileCache: true,
-  maskSensitiveLogs: true,
-  collectAnalytics: false,
-  autoDeleteSessionAfterHours: 24
+  keyboardShortcutsEnabled: true,
 };
 
 export class StorageManager {
-  private static isChromeStorageAvailable(): boolean {
+  private static isChromeSyncAvailable(): boolean {
+    return typeof chrome !== 'undefined' && !!chrome.storage && !!chrome.storage.sync;
+  }
+
+  private static isChromeLocalAvailable(): boolean {
     return typeof chrome !== 'undefined' && !!chrome.storage && !!chrome.storage.local;
   }
 
   public static async getPreferences(): Promise<AccessibilityPreferences> {
-    if (this.isChromeStorageAvailable()) {
+    if (this.isChromeSyncAvailable()) {
       return new Promise((resolve) => {
-        chrome.storage.local.get(['relay_preferences'], (res) => {
-          resolve(res.relay_preferences || DEFAULT_PREFERENCES);
+        chrome.storage.sync.get(['relay_preferences'], (res) => {
+          if (res.relay_preferences) {
+            resolve(res.relay_preferences);
+          } else {
+            // Fallback to local cache
+            chrome.storage.local.get(['relay_preferences'], (localRes) => {
+              resolve(localRes.relay_preferences || DEFAULT_PREFERENCES);
+            });
+          }
         });
       });
     }
@@ -45,7 +50,11 @@ export class StorageManager {
   public static async savePreferences(prefs: Partial<AccessibilityPreferences>): Promise<void> {
     const current = await this.getPreferences();
     const updated = { ...current, ...prefs };
-    if (this.isChromeStorageAvailable()) {
+
+    if (this.isChromeSyncAvailable()) {
+      chrome.storage.sync.set({ relay_preferences: updated });
+    }
+    if (this.isChromeLocalAvailable()) {
       return new Promise((resolve) => {
         chrome.storage.local.set({ relay_preferences: updated }, () => resolve());
       });
@@ -54,7 +63,7 @@ export class StorageManager {
   }
 
   public static async getProfile(): Promise<UserProfile | null> {
-    if (this.isChromeStorageAvailable()) {
+    if (this.isChromeLocalAvailable()) {
       return new Promise((resolve) => {
         chrome.storage.local.get(['relay_profile'], (res) => {
           resolve(res.relay_profile || null);
@@ -66,7 +75,7 @@ export class StorageManager {
   }
 
   public static async saveProfile(profile: UserProfile): Promise<void> {
-    if (this.isChromeStorageAvailable()) {
+    if (this.isChromeLocalAvailable()) {
       return new Promise((resolve) => {
         chrome.storage.local.set({ relay_profile: profile }, () => resolve());
       });
@@ -75,7 +84,7 @@ export class StorageManager {
   }
 
   public static async clearProfile(): Promise<void> {
-    if (this.isChromeStorageAvailable()) {
+    if (this.isChromeLocalAvailable()) {
       return new Promise((resolve) => {
         chrome.storage.local.remove(['relay_profile'], () => resolve());
       });
@@ -84,7 +93,7 @@ export class StorageManager {
   }
 
   public static async getApiUrl(): Promise<string> {
-    if (this.isChromeStorageAvailable()) {
+    if (this.isChromeLocalAvailable()) {
       return new Promise((resolve) => {
         chrome.storage.local.get(['relay_api_url'], (res) => {
           resolve(res.relay_api_url || 'http://localhost:8000/api/v1');
@@ -95,7 +104,7 @@ export class StorageManager {
   }
 
   public static async saveApiUrl(url: string): Promise<void> {
-    if (this.isChromeStorageAvailable()) {
+    if (this.isChromeLocalAvailable()) {
       return new Promise((resolve) => {
         chrome.storage.local.set({ relay_api_url: url }, () => resolve());
       });

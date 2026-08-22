@@ -5,7 +5,8 @@ from app.schemas.schemas import (
     UnderstandIntentRequest, UnderstandIntentResponse,
     CreateTaskPlanRequest, CreateTaskPlanResponse,
     ExplainContentRequest, ExplainContentResponse,
-    ExtractFieldsRequest, ExtractFieldsResponse
+    ExtractFieldsRequest, ExtractFieldsResponse,
+    ExtractDocumentFieldsRequest, ExtractDocumentFieldsResponse
 )
 from app.ai.gemini_service import ai_service
 from app.ai.groq_service import handle_chat_request, GroqServiceError
@@ -73,6 +74,15 @@ async def simplify_content(req: ExplainContentRequest):
     Simplifies difficult webpage sections for low-literacy or cognitive accessibility.
     """
     return await ai_service.simplify_content(req.content, req.context, req.language)
+
+
+@router.post("/ocr", response_model=ExtractDocumentFieldsResponse)
+async def ocr_document(req: ExtractDocumentFieldsRequest):
+    """
+    Uses Gemini 1.5 Flash Vision Multimodal OCR to parse uploaded document photos.
+    """
+    res = await ai_service.ocr_extract_document(req.image_base64, req.id_type_hint)
+    return ExtractDocumentFieldsResponse(**res)
 
 
 @router.post("/chat", response_model=ChatResponse)

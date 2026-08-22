@@ -108,8 +108,17 @@ class PrivacySettingsResponse(PrivacySettingsBase):
     class Config:
         from_attributes = True
 
-# --- Element & Page Analysis Schemas ---
-class SelectOptionSchema(BaseModel):
+class ExtractDocumentFieldsRequest(BaseModel):
+    image_base64: str
+    id_type_hint: Optional[str] = "Aadhaar"
+
+class ExtractDocumentFieldsResponse(BaseModel):
+    fullName: str
+    dob: str
+    gender: str
+    idNumber: str
+    idType: str
+    confidence: int
     value: str
     text: str
     selected: Optional[bool] = False

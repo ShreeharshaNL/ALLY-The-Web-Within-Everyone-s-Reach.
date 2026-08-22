@@ -12,6 +12,7 @@
  */
 
 import { TaskStep } from '@relay/shared-types';
+import { injectFormValues } from '@relay/shared-utils';
 
 export class FormAutomator {
   private static currentHighlightedEl: HTMLElement | null = null;
@@ -21,29 +22,7 @@ export class FormAutomator {
    * setting value, dispatching synthetic events, and highlighting.
    */
   public static async executeAction(action: { type: string; targetId: string; value: string }): Promise<void> {
-    const element = document.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
-      `[data-relay-id="${action.targetId}"]`
-    ) || document.getElementById(action.targetId) as any;
-
-    if (!element) {
-      console.warn(`Element not found for targetId: ${action.targetId}`);
-      return;
-    }
-
-    // Set element values directly
-    element.value = action.value;
-
-    // Dispatch synthetic events so reactive frameworks register changes
-    element.dispatchEvent(new Event('input', { bubbles: true }));
-    element.dispatchEvent(new Event('change', { bubbles: true }));
-
-    // Apply visual highlight via boxShadow (non-overlapping CSS outline/shadow)
-    const originalBoxShadow = element.style.boxShadow;
-    element.style.boxShadow = '0 0 0 4px #fbbf24';
-
-    setTimeout(() => {
-      element.style.boxShadow = originalBoxShadow;
-    }, 2000);
+    injectFormValues([{ fieldId: action.targetId, value: action.value }]);
   }
 
   /**
@@ -106,6 +85,12 @@ export class FormAutomator {
 
     if (!inputEl) {
       return { success: false, message: 'No editable text input found.' };
+    }
+
+    const fieldId = inputEl.getAttribute('data-relay-id') || inputEl.id || inputEl.name;
+    if (fieldId) {
+      injectFormValues([{ fieldId, value }]);
+      return { success: true, message: `Entered "${value}" into field.` };
     }
 
     inputEl.focus();

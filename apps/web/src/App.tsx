@@ -44,7 +44,7 @@ export const App: React.FC = () => {
       </div>
       <Footer />
 
-      {/* Floating Draggable ALLY Gemini AI Chatbot */}
+      {/* Floating Draggable ALLY AI Chatbot */}
       <FloatingAllyChatbot />
     </div>
   );

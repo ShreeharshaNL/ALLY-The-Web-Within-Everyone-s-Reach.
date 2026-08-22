@@ -17,6 +17,7 @@
 
 !.env.example
 
+.claude/
 # Secret / credential files
 *.pem
 *.key

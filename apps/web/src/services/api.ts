@@ -210,6 +210,15 @@ export const api = {
       });
       if (!res.ok) throw new Error('Explain request failed');
       return res.json();
+    },
+    chat: async (message: string, sessionId?: string, pageContext?: any) => {
+      const res = await fetch(`${API_BASE}/ai/chat`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ message, session_id: sessionId, page_context: pageContext })
+      });
+      if (!res.ok) throw new Error('Chat request failed');
+      return res.json();
     }
   },
 

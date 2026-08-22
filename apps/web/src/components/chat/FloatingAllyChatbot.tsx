@@ -54,6 +54,16 @@ export const FloatingAllyChatbot: React.FC = () => {
     }
   }, [messages, isOpen]);
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isOpen) {
+        setIsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
+
   const handleSendMessage = async (customText?: string) => {
     const textToSend = (customText || inputText).trim();
     if (!textToSend || isLoading) return;
@@ -140,32 +150,30 @@ export const FloatingAllyChatbot: React.FC = () => {
       ];
 
   return (
-    <div className="fixed z-50 pointer-events-none" style={{ bottom: '28px', right: '28px' }}>
+    <div className="fixed bottom-7 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
       <AnimatePresence>
         {!isOpen && (
           <motion.div
+            drag
+            dragMomentum={false}
             initial={{ scale: 0, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0, opacity: 0 }}
             whileHover={{ scale: 1.08 }}
             whileTap={{ scale: 0.94 }}
-            className="pointer-events-auto cursor-pointer"
+            className="pointer-events-auto cursor-grab active:cursor-grabbing"
             onClick={() => setIsOpen(true)}
           >
             <div className="relative group">
               {/* Outer pulsing neon ring */}
               <div className="absolute -inset-1.5 bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full blur-md opacity-70 group-hover:opacity-100 animate-pulse transition duration-500" />
-              
-              {/* Floating Trigger Button */}
-              <div className="relative flex items-center gap-2.5 px-4 py-3.5 rounded-full bg-zinc-950 border border-emerald-500/50 shadow-2xl text-white">
-                <div className="w-8 h-8 rounded-full overflow-hidden bg-white p-0.5 shadow-md shrink-0 flex items-center justify-center">
-                  <img src="/image.png" alt="ALLY" className="w-full h-full object-contain" />
-                </div>
-                <div className="hidden sm:flex flex-col text-left">
-                  <span className="text-xs font-black tracking-tight text-white flex items-center gap-1">
-                    ALLY AI <Sparkles className="w-3 h-3 text-emerald-400 fill-emerald-400" />
-                  </span>
-                  <span className="text-[9px] font-mono font-bold text-emerald-400">Gemini 1.5 Flash</span>
+
+              {/* Circular Floating Trigger Button */}
+              <div className="relative w-16 h-16 rounded-full bg-zinc-950 border-2 border-emerald-500/70 shadow-2xl text-white flex items-center justify-center">
+                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-400 to-teal-500 p-0.5 shadow-md flex items-center justify-center">
+                  <div className="w-full h-full bg-zinc-950 rounded-full flex items-center justify-center">
+                    <Bot className="w-6 h-6 text-emerald-400" />
+                  </div>
                 </div>
               </div>
             </div>
@@ -175,14 +183,20 @@ export const FloatingAllyChatbot: React.FC = () => {
 
       <AnimatePresence>
         {isOpen && (
-          <motion.div
-            drag
-            dragMomentum={false}
-            initial={{ opacity: 0, scale: 0.85, y: 30 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.85, y: 30 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="pointer-events-auto w-[360px] sm:w-[400px] h-[520px] rounded-3xl shadow-2xl overflow-hidden flex flex-col font-sans border backdrop-blur-2xl"
+          <>
+            {/* Backdrop click target to close panel */}
+            <div
+              className="fixed inset-0 z-40"
+              onClick={() => setIsOpen(false)}
+            />
+            <motion.div
+              drag
+              dragMomentum={false}
+              initial={{ opacity: 0, scale: 0.85, y: 30 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.85, y: 30 }}
+              transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+              className="pointer-events-auto relative z-50 w-[360px] sm:w-[400px] h-[520px] rounded-3xl shadow-2xl overflow-hidden flex flex-col font-sans border backdrop-blur-2xl"
             style={{
               background: isLight ? 'rgba(255, 255, 255, 0.95)' : 'rgba(9, 14, 26, 0.95)',
               borderColor: isLight ? 'rgba(226, 232, 240, 0.9)' : 'rgba(16, 185, 129, 0.3)',
@@ -196,8 +210,10 @@ export const FloatingAllyChatbot: React.FC = () => {
               }`}
             >
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl overflow-hidden bg-white p-0.5 shadow-md shrink-0 flex items-center justify-center">
-                  <img src="/image.png" alt="ALLY" className="w-full h-full object-contain" />
+                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 p-0.5 shadow-md shrink-0 flex items-center justify-center">
+                  <div className="w-full h-full bg-zinc-950 rounded-[10px] flex items-center justify-center">
+                    <Bot className="w-5 h-5 text-emerald-400" />
+                  </div>
                 </div>
                 <div>
                   <div className="flex items-center gap-1.5">
@@ -344,7 +360,8 @@ export const FloatingAllyChatbot: React.FC = () => {
               </button>
             </form>
           </motion.div>
-        )}
+        </>
+      )}
       </AnimatePresence>
     </div>
   );

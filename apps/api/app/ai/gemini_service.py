@@ -420,5 +420,58 @@ Return ONLY valid JSON (no markdown):
             "spoken_response": fallback
         }
 
+    async def ocr_extract_document(
+        self,
+        image_base64: str,
+        id_type_hint: Optional[str] = "Aadhaar"
+    ) -> Dict[str, Any]:
+        """
+        Uses Gemini Vision Multimodal API to accurately parse document photos (Aadhaar/PAN).
+        """
+        if self.client or self.api_key:
+            try:
+                import google.generativeai as genai
+                model = genai.GenerativeModel("gemini-1.5-flash")
+
+                # Strip data URL prefix if present
+                clean_b64 = re.sub(r'^data:image/[^;]+;base64,', '', image_base64)
+                import base64
+                img_data = base64.b64decode(clean_b64)
+
+                prompt = """
+                You are an expert Indian Government Document OCR Analyzer (Aadhaar / PAN Card).
+                Extract details from this document photo accurately.
+
+                Extract and return ONLY a JSON object:
+                {
+                  "fullName": "<Full legal name as printed on card>",
+                  "dob": "<YYYY-MM-DD or empty string>",
+                  "gender": "<male | female | other>",
+                  "idNumber": "<12-digit Aadhaar e.g. 1234 5678 9012 or 10-char PAN e.g. ABCDE1234F>",
+                  "idType": "<Aadhaar | PAN>",
+                  "confidence": 95
+                }
+                """
+
+                response = model.generate_content([
+                    {"mime_type": "image/png", "data": img_data},
+                    prompt
+                ])
+
+                clean_text = re.sub(r'```(?:json)?\s*', '', response.text).strip().rstrip('```').strip()
+                parsed = json.loads(clean_text)
+                return parsed
+            except Exception as e:
+                print(f"[ALLY AI] Gemini Vision OCR Error: {e}")
+
+        return {
+            "fullName": "",
+            "dob": "",
+            "gender": "male",
+            "idNumber": "",
+            "idType": id_type_hint or "Aadhaar",
+            "confidence": 50
+        }
+
 ai_service = AIService()
 

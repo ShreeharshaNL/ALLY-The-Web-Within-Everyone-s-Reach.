@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useAccessibility } from '../context/AccessibilityContext';
-import { Globe, Eye, LogOut, Menu, X, Sun, Moon } from 'lucide-react';
+import { Globe, Eye, LogOut, Menu, X, Sun, Moon, User } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 
 export const Navbar: React.FC = () => {
@@ -114,11 +114,9 @@ export const Navbar: React.FC = () => {
                       : 'bg-slate-900 border-slate-800 text-white hover:border-emerald-500/40'
                   }`}
                 >
-                  <img
-                    src={user.avatar_url || 'https://api.dicebear.com/7.x/avataaars/svg?seed=User'}
-                    alt="User"
-                    className="w-5 h-5 rounded-full bg-slate-800 object-cover"
-                  />
+                  <div className="w-5 h-5 rounded-full bg-emerald-500/20 border border-emerald-500/50 flex items-center justify-center">
+                    <User className="w-3 h-3 text-emerald-400" />
+                  </div>
                   <span className="hidden sm:inline">{user.full_name?.split(' ')[0] || 'Citizen'}</span>
                 </Link>
                 <button
