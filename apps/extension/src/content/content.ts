@@ -108,6 +108,10 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
         recognition.interimResults = true;
         recognition.lang = request.language || 'en-IN';
 
+        recognition.onstart = () => {
+          chrome.runtime.sendMessage({ type: 'TAB_VOICE_STARTED' });
+        };
+
         recognition.onresult = (event: any) => {
           let text = '';
           for (let i = event.resultIndex; i < event.results.length; ++i) {

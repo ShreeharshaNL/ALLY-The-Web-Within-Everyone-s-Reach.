@@ -504,11 +504,47 @@ Return ONLY JSON:
                 except Exception as e:
                     print(f"[ALLY AI] Voice Form Fill AI error: {e}")
 
-        # Step 2: Comprehensive Multi-Lingual Entity Extraction Engine (Rule-based + NLP)
+        # Step 2: Comprehensive Multi-Lingual Entity & Navigation Engine (Rule-based + NLP)
         actions = []
         t = transcript.strip()
         tl = t.lower()
-        is_kn = language == "kn-IN" or any(c in t for c in ['ನನ್ನ', 'ಹೆಸರು', 'ದಿನಾಂಕ', 'ವಿಳಾಸ', 'ಗಂಡು', 'ಹೆಣ್ಣು', 'ಮೊಬೈಲ್'])
+        is_kn = language == "kn-IN" or any(c in t for c in ['ನನ್ನ', 'ಹೆಸರು', 'ದಿನಾಂಕ', 'ವಿಳಾಸ', 'ಗಂಡು', 'ಹೆಣ್ಣು', 'ಮೊಬೈಲ್', 'ಸಾಕು', 'ನಿಲ್ಲಿಸಿ', 'ಸಲ್ಲಿಸಿ'])
+
+        # 0a. Stop talking command
+        if any(k in tl for k in ["stop talking", "stop speaking", "be quiet", "shut up", "pause", "ಸಾಕು", "ನಿಲ್ಲಿಸಿ", "ಮಾತಾಡಬೇಡಿ"]):
+            return {
+                "actions": [{"type": "STOP_TALKING"}],
+                "spoken_confirmation": ""
+            }
+
+        # 0b. Scroll commands
+        if any(k in tl for k in ["scroll down", "go down", "page down", "ಕೆಳಗೆ ಸ್ಕ್ರಾಲ್", "ಕೆಳಗೆ"]):
+            return {
+                "actions": [{"type": "SCROLL", "direction": "down"}],
+                "spoken_confirmation": "ಪುಟವನ್ನು ಕೆಳಗೆ ಸ್ಕ್ರಾಲ್ ಮಾಡಲಾಗಿದೆ." if is_kn else "Scrolling page down."
+            }
+        if any(k in tl for k in ["scroll up", "go up", "page up", "ಮೇಲೆ ಸ್ಕ್ರಾಲ್", "ಮೇಲಕ್ಕೆ"]):
+            return {
+                "actions": [{"type": "SCROLL", "direction": "up"}],
+                "spoken_confirmation": "ಪುಟವನ್ನು ಮೇಲೆ ಸ್ಕ್ರಾಲ್ ಮಾಡಲಾಗಿದೆ." if is_kn else "Scrolling page up."
+            }
+        if any(k in tl for k in ["go to top", "top of page", "scroll top", "ಮೇಲಕ್ಕೆ ಹೋಗಿ"]):
+            return {
+                "actions": [{"type": "SCROLL", "direction": "top"}],
+                "spoken_confirmation": "ಪುಟದ ಆರಂಭಕ್ಕೆ ಹೋಗಲಾಗಿದೆ." if is_kn else "Scrolled to top of the page."
+            }
+        if any(k in tl for k in ["go to bottom", "bottom of page", "scroll bottom", "ಕೆಳಕ್ಕೆ ಹೋಗಿ"]):
+            return {
+                "actions": [{"type": "SCROLL", "direction": "bottom"}],
+                "spoken_confirmation": "ಪುಟದ ಕೊನೆಗೆ ಹೋಗಲಾಗಿದೆ." if is_kn else "Scrolled to bottom of the page."
+            }
+
+        # 0c. Submit command
+        if re.search(r'\b(submit|submit application|submit form|apply now|ಸಲ್ಲಿಸಿ|ಅರ್ಜಿ ಸಲ್ಲಿಸಿ)\b', tl):
+            return {
+                "actions": [{"type": "SUBMIT"}],
+                "spoken_confirmation": "ಅರ್ಜಿಯನ್ನು ಸಲ್ಲಿಸಲಾಗುತ್ತಿದೆ." if is_kn else "Submitting your application."
+            }
 
         def find_field(keywords: List[str], exclude: Optional[List[str]] = None) -> tuple[Optional[str], Optional[str]]:
             """Finds matching field in dom_fields by keywords."""
@@ -519,6 +555,17 @@ Return ONLY JSON:
                 if any(kw in desc for kw in keywords):
                     return f.get("id"), f.get("label") or keywords[0]
             return None, None
+
+        # 0d. Field Navigation / Jump Command (e.g. "go to email", "jump to phone", "take me to address")
+        nav_match = re.search(r'(?:go to|jump to|take me to|show me|scroll to|navigate to|ಹೋಗಿ)\s+([A-Za-z\u0C80-\u0CFF\s]+?)(?:\s+(?:field|input|box|section|question)|$)', tl)
+        if nav_match and not any(k in tl for k in ['my name', 'is ', 'number is', 'email is', '@']):
+            field_query = nav_match.group(1).strip()
+            fid, flbl = find_field([field_query])
+            if fid:
+                return {
+                    "actions": [{"type": "NAVIGATE", "targetId": fid, "field_label": flbl or field_query}],
+                    "spoken_confirmation": f"{flbl or field_query} ಕ್ಷೇತ್ರಕ್ಕೆ ಕರೆದೊಯ್ಯಲಾಗಿದೆ." if is_kn else f"Redirected to {flbl or field_query}."
+                }
 
         # 1. Email Address
         email_match = re.search(r'[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+', t)

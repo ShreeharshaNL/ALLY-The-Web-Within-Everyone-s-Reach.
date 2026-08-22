@@ -21,7 +21,6 @@ import {
   ChevronUp,
   ChevronDown,
   FileText,
-  Search,
   BookOpen,
   CheckCircle2,
   ExternalLink,
@@ -40,7 +39,7 @@ import { FormAutomator } from '../automation/form_automator';
 
 export const InPageRelay: React.FC = () => {
   const [isOpen, setIsOpen] = useState(true);
-  const [activeTab, setActiveTab] = useState<'snap' | 'voice' | 'translate' | 'structure' | 'jargon' | 'search' | 'score'>('snap');
+  const [activeTab, setActiveTab] = useState<'snap' | 'voice' | 'translate' | 'structure' | 'jargon' | 'score'>('snap');
   const [voiceLanguage, setVoiceLanguage] = useState<'en-IN' | 'kn-IN'>('en-IN');
   
   // Translation state
@@ -66,10 +65,6 @@ export const InPageRelay: React.FC = () => {
   const [pageDocs, setPageDocs] = useState<PageDocumentLink[]>([]);
   const [detectedJargon, setDetectedJargon] = useState<JargonDefinition[]>([]);
   const [usabilityScore, setUsabilityScore] = useState<UsabilityScore | null>(null);
-  
-  // Search state
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchFeedback, setSearchFeedback] = useState('');
 
   const refreshPageData = () => {
     try {
@@ -358,17 +353,34 @@ export const InPageRelay: React.FC = () => {
       recognition.lang = voiceLanguage;
       recognitionRef.current = recognition;
 
+      // Immediate TTS Cancellation on recognition start (Barge-In)
+      if ('speechSynthesis' in window) {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+      }
+
       recognition.onstart = () => {
+        if ('speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
         setIsActive(true);
         setStatusBadge('ready');
         setAssistantMessage(
           voiceLanguage === 'kn-IN'
             ? '🎙️ ಆಲಿಸಲಾಗುತ್ತಿದೆ... ನಿಮ್ಮ ವಿವರಗಳನ್ನು ಮಾತನಾಡಿ.'
-            : '🎙️ Listening... Speak your form answers (e.g. name, email, phone).'
+            : '🎙️ Listening... Speak your form answers or navigation commands.'
         );
       };
 
+      recognition.onspeechstart = () => {
+        if ('speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
+      };
+
       recognition.onresult = async (event: any) => {
+        if ('speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
         let currentText = '';
         for (let i = event.resultIndex; i < event.results.length; ++i) {
           currentText += event.results[i][0].transcript;
@@ -378,10 +390,21 @@ export const InPageRelay: React.FC = () => {
         if (event.results[event.results.length - 1].isFinal) {
           const finalUtterance = currentText.trim();
           setTranscript(finalUtterance);
+          const lowerU = finalUtterance.toLowerCase();
+
+          // Check for direct stop talking commands
+          if (lowerU === 'stop' || lowerU === 'stop talking' || lowerU === 'quiet' || lowerU === 'shut up' || lowerU === 'ಸಾಕು' || lowerU === 'ನಿಲ್ಲಿಸಿ' || lowerU === 'ಮಾತಾಡಬೇಡಿ') {
+            setIsActive(false);
+            setStatusBadge('idle');
+            setAssistantMessage('Voice assistant stopped.');
+            return;
+          }
+
           setAssistantMessage(`Processing: "${finalUtterance}"...`);
           
           try {
-            const liveFields = DOMAnalyzer.getLiveFormSchema();
+            const analysis = DOMAnalyzer.analyzePage();
+            const liveFields = analysis.elements || [];
             const res = await fetch('http://localhost:8000/api/v1/ai/voice-form-fill', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -400,6 +423,34 @@ export const InPageRelay: React.FC = () => {
               spokenMsg = data.spoken_confirmation;
             }
 
+            // Handle Navigation Actions
+            for (const act of actions) {
+              if (act.type === 'SCROLL') {
+                if (act.direction === 'down') window.scrollBy({ top: 450, behavior: 'smooth' });
+                else if (act.direction === 'up') window.scrollBy({ top: -450, behavior: 'smooth' });
+                else if (act.direction === 'top') window.scrollTo({ top: 0, behavior: 'smooth' });
+                else if (act.direction === 'bottom') window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+              } else if (act.type === 'SUBMIT') {
+                const btn = document.querySelector<HTMLElement>('button[type="submit"], input[type="submit"], .uArJ5e, #btn_submit, .submit-btn');
+                if (btn) {
+                  btn.click();
+                  FormAutomator.highlightElement(btn);
+                }
+              } else if (act.type === 'NAVIGATE') {
+                const targetLower = (act.targetId || act.field_label || '').toLowerCase();
+                const allCandidates = Array.from(document.querySelectorAll<HTMLElement>(
+                  'input, select, textarea, [role="listitem"], .geS5n, label, h2, h3, h4, button'
+                ));
+                for (const el of allCandidates) {
+                  const desc = `${el.id} ${el.getAttribute('name') || ''} ${el.getAttribute('placeholder') || ''} ${el.getAttribute('aria-label') || ''} ${el.textContent || ''}`.toLowerCase();
+                  if (desc.includes(targetLower)) {
+                    FormAutomator.highlightElement(el);
+                    break;
+                  }
+                }
+              }
+            }
+
             // Client entity extraction fallback
             const mappings: Record<string, string> = {};
             actions.forEach(a => {
@@ -408,6 +459,34 @@ export const InPageRelay: React.FC = () => {
             });
 
             if (actions.length === 0) {
+              if (lowerU.includes('scroll down') || lowerU.includes('ಕೆಳಗೆ')) window.scrollBy({ top: 450, behavior: 'smooth' });
+              else if (lowerU.includes('scroll up') || lowerU.includes('ಮೇಲೆ')) window.scrollBy({ top: -450, behavior: 'smooth' });
+              else if (lowerU.includes('go to top') || lowerU.includes('top of page') || lowerU.includes('ಮೇಲಕ್ಕೆ')) window.scrollTo({ top: 0, behavior: 'smooth' });
+              else if (lowerU.includes('go to bottom') || lowerU.includes('bottom of page')) window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+              else if (lowerU.includes('submit') || lowerU.includes('ಸಲ್ಲಿಸಿ')) {
+                const btn = document.querySelector<HTMLElement>('button[type="submit"], input[type="submit"], .uArJ5e, #btn_submit, .submit-btn');
+                if (btn) {
+                  btn.click();
+                  FormAutomator.highlightElement(btn);
+                }
+              }
+
+              const navMatch = finalUtterance.match(/(?:go to|jump to|take me to|show me|scroll to|navigate to|ಹೋಗಿ)\s+([A-Za-z\u0C80-\u0CFF\s]+?)(?:\s+(?:field|input|box|section|question)|$)/i);
+              if (navMatch && !lowerU.includes('is') && !lowerU.includes('@')) {
+                const targetLower = navMatch[1].trim().toLowerCase();
+                const allCandidates = Array.from(document.querySelectorAll<HTMLElement>(
+                  'input, select, textarea, [role="listitem"], .geS5n, label, h2, h3, h4, button'
+                ));
+                for (const el of allCandidates) {
+                  const desc = `${el.id} ${el.getAttribute('name') || ''} ${el.getAttribute('placeholder') || ''} ${el.getAttribute('aria-label') || ''} ${el.textContent || ''}`.toLowerCase();
+                  if (desc.includes(targetLower)) {
+                    FormAutomator.highlightElement(el);
+                    spokenMsg = `Navigated to ${navMatch[1].trim()}.`;
+                    break;
+                  }
+                }
+              }
+
               const emailM = finalUtterance.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
               const phoneM = finalUtterance.match(/\b[6-9]\d{9}\b/);
               const nameM = finalUtterance.match(/(?:my name is|name is|i am|ನನ್ನ ಹೆಸರು|ಹೆಸರು)\s+([A-Za-z\u0C80-\u0CFF\s]+?)(?=[,.]|$)/i);
@@ -432,7 +511,7 @@ export const InPageRelay: React.FC = () => {
               : (voiceLanguage === 'kn-IN' ? `ವಿವರಗಳನ್ನು ಗುರುತಿಸಲಾಗಿಲ್ಲ.` : `Could not match any form field.`));
 
             setAssistantMessage(confirmation);
-            if ('speechSynthesis' in window) {
+            if (confirmation && 'speechSynthesis' in window) {
               const utter = new SpeechSynthesisUtterance(confirmation);
               utter.lang = voiceLanguage;
               window.speechSynthesis.speak(utter);
@@ -463,13 +542,6 @@ export const InPageRelay: React.FC = () => {
       setStatusBadge('error');
       setAssistantMessage(`Could not access microphone: ${e.message}`);
     }
-  };
-
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = DOMAnalyzer.searchAndHighlight(searchQuery);
-    setSearchFeedback(res.message);
-    setTimeout(() => setSearchFeedback(''), 4000);
   };
 
   const handleJumpToField = (elementId: string) => {

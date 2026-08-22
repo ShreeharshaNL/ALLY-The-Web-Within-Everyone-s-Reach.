@@ -6,7 +6,6 @@ import {
   Sparkles,
   Layers,
   BookOpen,
-  Search,
   Mic,
   MicOff,
   ExternalLink,
@@ -436,13 +435,20 @@ function fillActiveFormInTab(mappings: Record<string, string>) {
     }
   }
 
+  let firstHighlighted = false;
   const highlight = (elem: HTMLElement) => {
+    if (!firstHighlighted) {
+      elem.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      elem.focus();
+      firstHighlighted = true;
+    }
+    elem.style.transition = 'all 0.3s ease';
     elem.style.outline = '3px solid #10b981';
-    elem.style.boxShadow = '0 0 15px rgba(16,185,129,0.6)';
+    elem.style.boxShadow = '0 0 20px rgba(16,185,129,0.7)';
     setTimeout(() => {
       elem.style.outline = '';
       elem.style.boxShadow = '';
-    }, 3500);
+    }, 4000);
   };
 
   const setNativeInput = (inputEl: HTMLInputElement | HTMLTextAreaElement, value: string) => {
@@ -540,9 +546,55 @@ function fillActiveFormInTab(mappings: Record<string, string>) {
     }
   };
 
+  // 0. Handle Direct Navigation Actions (Scroll / Jump / Submit)
+  const navCmd = mappings['__navigate_action__'] || mappings['navigate'] || mappings['action_type'];
+  if (navCmd) {
+    const cmd = navCmd.toLowerCase();
+    if (cmd === 'scroll_down' || cmd === 'down') {
+      window.scrollBy({ top: 450, behavior: 'smooth' });
+      return 1;
+    }
+    if (cmd === 'scroll_up' || cmd === 'up') {
+      window.scrollBy({ top: -450, behavior: 'smooth' });
+      return 1;
+    }
+    if (cmd === 'scroll_top' || cmd === 'top') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return 1;
+    }
+    if (cmd === 'scroll_bottom' || cmd === 'bottom') {
+      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+      return 1;
+    }
+    if (cmd === 'submit') {
+      const btn = document.querySelector<HTMLElement>('button[type="submit"], input[type="submit"], .uArJ5e, #btn_submit, .submit-btn');
+      if (btn) {
+        btn.click();
+        highlight(btn);
+        return 1;
+      }
+    }
+  }
+
+  // 0b. Direct Field Jump / Redirect Command (e.g. "go to email")
+  const jumpTarget = mappings['__jump_target__'] || mappings['jump_to'];
+  if (jumpTarget) {
+    const targetLower = jumpTarget.toLowerCase().trim();
+    const allCandidates = Array.from(document.querySelectorAll<HTMLElement>(
+      'input, select, textarea, [role="listitem"], .geS5n, label, h2, h3, h4, button'
+    ));
+    for (const el of allCandidates) {
+      const desc = `${el.id} ${el.getAttribute('name') || ''} ${el.getAttribute('placeholder') || ''} ${el.getAttribute('aria-label') || ''} ${el.textContent || ''}`.toLowerCase();
+      if (desc.includes(targetLower)) {
+        highlight(el);
+        return 1;
+      }
+    }
+  }
+
   // 1. Direct Target ID matching
   for (const [key, val] of Object.entries(mappings)) {
-    if (!val) continue;
+    if (!val || key.startsWith('__')) continue;
     const strVal = String(val).trim();
     const directEl = document.getElementById(key) ||
                      document.querySelector<HTMLElement>(`[name="${key}"]`) ||
@@ -571,7 +623,7 @@ function fillActiveFormInTab(mappings: Record<string, string>) {
       const inputEl = container.querySelector<HTMLInputElement | HTMLTextAreaElement>('input.whsOnd, textarea.KHxj8b, input:not([type="hidden"]), textarea');
 
       for (const [k, v] of Object.entries(mappings)) {
-        if (!v) continue;
+        if (!v || k.startsWith('__')) continue;
         const keyLower = k.toLowerCase().trim();
         const strVal = String(v).trim();
         
@@ -638,7 +690,7 @@ function fillActiveFormInTab(mappings: Record<string, string>) {
     const desc = `${rawName} ${rawId} ${placeholder} ${ariaLabel} ${labelText}`.toLowerCase();
 
     for (const [k, v] of Object.entries(mappings)) {
-      if (!v) continue;
+      if (!v || k.startsWith('__')) continue;
       const keyLower = k.toLowerCase().trim();
       const strVal = String(v).trim();
 
@@ -668,13 +720,75 @@ function fillActiveFormInTab(mappings: Record<string, string>) {
   return filledCount;
 }
 
+// In-tab Speech Recognition Engine for Direct Mic Capture (with immediate TTS Barge-In)
+function startInTabSpeechRecognition(lang: string) {
+  // Cancel any active SpeechSynthesis in page immediately
+  if ('speechSynthesis' in window) {
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+  }
+
+  const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    chrome.runtime.sendMessage({ type: 'TAB_VOICE_ERROR', error: 'Web Speech API not supported in this browser tab.' });
+    return;
+  }
+
+  try {
+    const rec = new SpeechRecognition();
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.lang = lang || 'en-IN';
+
+    rec.onstart = () => {
+      if ('speechSynthesis' in window) {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+      }
+      chrome.runtime.sendMessage({ type: 'TAB_VOICE_STARTED' });
+    };
+
+    rec.onspeechstart = () => {
+      // Immediate barge-in silence
+      if ('speechSynthesis' in window) {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+      }
+      chrome.runtime.sendMessage({ type: 'TAB_VOICE_SPEECH_START' });
+    };
+
+    rec.onresult = (e: any) => {
+      if ('speechSynthesis' in window) {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+      }
+      let text = '';
+      for (let i = e.resultIndex; i < e.results.length; ++i) {
+        text += e.results[i][0].transcript;
+      }
+      const isFinal = e.results[e.results.length - 1].isFinal;
+      chrome.runtime.sendMessage({
+        type: isFinal ? 'TAB_VOICE_FINAL' : 'TAB_VOICE_INTERIM',
+        transcript: text
+      });
+    };
+
+    rec.onerror = (err: any) => {
+      chrome.runtime.sendMessage({ type: 'TAB_VOICE_ERROR', error: String(err.error || err) });
+    };
+
+    rec.onend = () => {
+      chrome.runtime.sendMessage({ type: 'TAB_VOICE_END' });
+    };
+
+    rec.start();
+  } catch (err: any) {
+    chrome.runtime.sendMessage({ type: 'TAB_VOICE_ERROR', error: err.message });
+  }
+}
+
 export const SidePanelApp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'voice' | 'snap' | 'translate' | 'outline' | 'jargon'>('voice');
   const [voiceLanguage, setVoiceLanguage] = useState<'en-IN' | 'kn-IN'>('en-IN');
   const [currentTranslation, setCurrentTranslation] = useState<'original' | 'kn' | 'en'>('original');
   const [translationStatus, setTranslationStatus] = useState<string | null>(null);
   const [outlineSubTab, setOutlineSubTab] = useState<'forms' | 'links' | 'docs'>('forms');
-  const [searchFilter, setSearchFilter] = useState('');
 
   // Quick Translator Box
   const [translateInput, setTranslateInput] = useState('');
@@ -788,20 +902,29 @@ export const SidePanelApp: React.FC = () => {
     if (typeof chrome === 'undefined' || !chrome.runtime?.onMessage) return;
 
     const messageListener = (msg: any) => {
-      if (msg.type === 'TAB_VOICE_INTERIM') {
+      if (msg.type === 'TAB_VOICE_STARTED') {
+        setIsListening(true);
+        setMicBlocked(false);
+        setAssistantStatus(
+          voiceLanguage === 'kn-IN'
+            ? '🎙️ ಆಲಿಸಲಾಗುತ್ತಿದೆ... ನಿಮ್ಮ ವಿವರಗಳನ್ನು ಮಾತನಾಡಿ.'
+            : '🎙️ Listening... Speak your form answers (e.g. name, email, phone).'
+        );
+      } else if (msg.type === 'TAB_VOICE_INTERIM') {
         setVoiceTranscript(msg.transcript || '');
       } else if (msg.type === 'TAB_VOICE_FINAL') {
-        setVoiceTranscript('');
+        const txt = (msg.transcript || '').trim();
+        setVoiceTranscript(txt);
         setIsListening(false);
-        if (msg.transcript) {
-          handleUserUtterance(msg.transcript);
+        if (txt) {
+          handleUserUtterance(txt);
         }
       } else if (msg.type === 'TAB_VOICE_END') {
         setIsListening(false);
       } else if (msg.type === 'TAB_VOICE_ERROR') {
         setIsListening(false);
         setMicBlocked(true);
-        setAssistantStatus('Microphone blocked by Chrome. Click "Setup Mic" below.');
+        setAssistantStatus(`Microphone status: ${msg.error || 'Check browser tab permission'}. You can also type below!`);
       }
     };
 
@@ -1010,7 +1133,21 @@ export const SidePanelApp: React.FC = () => {
   const handleUserUtterance = async (utterance: string) => {
     if (!utterance.trim()) return;
 
+    // 1. Immediately cancel any currently active speech synthesis (Barge-In)
+    if ('speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch (e) {}
+    }
+
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const lowerU = utterance.trim().toLowerCase();
+
+    // Check for direct stop talking commands
+    if (lowerU === 'stop' || lowerU === 'stop talking' || lowerU === 'quiet' || lowerU === 'shut up' || lowerU === 'ಸಾಕು' || lowerU === 'ನಿಲ್ಲಿಸಿ' || lowerU === 'ಮಾತಾಡಬೇಡಿ') {
+      setChatHistory(prev => [...prev, { sender: 'user', text: utterance, timestamp: timeStr }, { sender: 'ally', text: 'Voice assistant stopped.', timestamp: timeStr }]);
+      setAssistantStatus('Voice assistant stopped.');
+      return;
+    }
+
     setChatHistory(prev => [...prev, { sender: 'user', text: utterance, timestamp: timeStr }]);
     setAssistantStatus(`🤖 ALLY is processing: "${utterance}"...`);
 
@@ -1029,14 +1166,36 @@ export const SidePanelApp: React.FC = () => {
         const formData = await formRes.json();
         const actions = formData.actions || [];
 
-        // Client-side entity extraction guarantee
+        // Build mappings for active form and navigation execution
         const mappings: Record<string, string> = {};
         actions.forEach((act: any) => {
-          if (act.field_label) mappings[act.field_label] = String(act.value);
-          if (act.targetId) mappings[act.targetId] = String(act.value);
+          if (act.type === 'SCROLL') {
+            mappings['__navigate_action__'] = act.direction;
+          } else if (act.type === 'SUBMIT') {
+            mappings['__navigate_action__'] = 'submit';
+          } else if (act.type === 'NAVIGATE') {
+            mappings['__jump_target__'] = act.targetId || act.field_label;
+          } else if (act.type === 'STOP_TALKING') {
+            // User requested stop
+          } else {
+            if (act.field_label) mappings[act.field_label] = String(act.value);
+            if (act.targetId) mappings[act.targetId] = String(act.value);
+          }
         });
 
+        // Client-side quick entity & navigation fallback
         if (actions.length === 0) {
+          if (lowerU.includes('scroll down') || lowerU.includes('ಕೆಳಗೆ')) mappings['__navigate_action__'] = 'scroll_down';
+          else if (lowerU.includes('scroll up') || lowerU.includes('ಮೇಲೆ')) mappings['__navigate_action__'] = 'scroll_up';
+          else if (lowerU.includes('go to top') || lowerU.includes('top of page') || lowerU.includes('ಮೇಲಕ್ಕೆ')) mappings['__navigate_action__'] = 'scroll_top';
+          else if (lowerU.includes('go to bottom') || lowerU.includes('bottom of page')) mappings['__navigate_action__'] = 'scroll_bottom';
+          else if (lowerU.includes('submit') || lowerU.includes('ಸಲ್ಲಿಸಿ')) mappings['__navigate_action__'] = 'submit';
+          
+          const navMatch = utterance.match(/(?:go to|jump to|take me to|show me|scroll to|navigate to|ಹೋಗಿ)\s+([A-Za-z\u0C80-\u0CFF\s]+?)(?:\s+(?:field|input|box|section|question)|$)/i);
+          if (navMatch && !lowerU.includes('is') && !lowerU.includes('@')) {
+            mappings['__jump_target__'] = navMatch[1].trim();
+          }
+
           const emailM = utterance.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/);
           const phoneM = utterance.match(/\b[6-9]\d{9}\b/);
           const nameM = utterance.match(/(?:my name is|name is|i am|ನನ್ನ ಹೆಸರು|ಹೆಸರು)\s+([A-Za-z\u0C80-\u0CFF\s]+?)(?=[,.]|$)/i);
@@ -1045,11 +1204,13 @@ export const SidePanelApp: React.FC = () => {
           if (nameM && nameM[1]) mappings['name'] = nameM[1].trim();
           
           for (const [k, v] of Object.entries(mappings)) {
-            actions.push({ targetId: k, field_label: k, value: v });
+            if (!k.startsWith('__')) {
+              actions.push({ targetId: k, field_label: k, value: v });
+            }
           }
         }
 
-        if (actions.length > 0) {
+        if (Object.keys(mappings).length > 0 || actions.length > 0) {
           if (typeof chrome !== 'undefined' && chrome.tabs && chrome.scripting) {
             const tabs = await chrome.tabs.query({ active: true });
             const targetTab = tabs.find(t => t.id && !t.url?.startsWith('chrome-extension://')) || tabs[0];
@@ -1062,7 +1223,8 @@ export const SidePanelApp: React.FC = () => {
             }
           }
 
-          const botMsg = formData.spoken_confirmation || `Filled ${actions.length} fields on the active webpage.`;
+          const botMsg = formData.spoken_confirmation || (mappings['__jump_target__'] ? `Navigated to ${mappings['__jump_target__']}.` : (mappings['__navigate_action__'] ? `Executed ${mappings['__navigate_action__']}.` : `Filled ${actions.length} fields on the active webpage.`));
+          
           setChatHistory(prev => [
             ...prev,
             {
@@ -1072,9 +1234,9 @@ export const SidePanelApp: React.FC = () => {
               timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
             }
           ]);
-          setAssistantStatus(`✓ Auto-filled ${actions.length} form fields!`);
+          setAssistantStatus(`✓ Executed: ${botMsg}`);
 
-          if ('speechSynthesis' in window) {
+          if (botMsg && 'speechSynthesis' in window) {
             const utter = new SpeechSynthesisUtterance(botMsg);
             utter.lang = voiceLanguage;
             window.speechSynthesis.speak(utter);
@@ -1134,7 +1296,7 @@ export const SidePanelApp: React.FC = () => {
     setAssistantStatus('✓ Ready.');
   };
 
-  // Dual-Channel Speech Recognition
+  // Dual-Channel Speech Recognition (Directly delegates to Active Tab for 100% native mic access)
   const startVoiceListening = async () => {
     if (isListening) {
       if (recognitionRef.current) {
@@ -1150,61 +1312,9 @@ export const SidePanelApp: React.FC = () => {
         }
       } catch (e) {}
       setIsListening(false);
+      setVoiceTranscript('');
+      setAssistantStatus('Voice Assistant stopped. Click mic to speak again.');
       return;
-    }
-
-    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-
-    if (SpeechRecognition) {
-      try {
-        const recognition = new SpeechRecognition();
-        recognition.continuous = false;
-        recognition.interimResults = true;
-        recognition.lang = voiceLanguage;
-        recognitionRef.current = recognition;
-
-        recognition.onstart = () => {
-          setIsListening(true);
-          setMicBlocked(false);
-          setAssistantStatus(
-            voiceLanguage === 'kn-IN'
-              ? '🎙️ ಆಲಿಸಲಾಗುತ್ತಿದೆ... ನಿಮ್ಮ ವಿವರಗಳನ್ನು ಮಾತನಾಡಿ.'
-              : '🎙️ Listening... Speak your form answers or questions.'
-          );
-        };
-
-        recognition.onresult = async (event: any) => {
-          let currentTranscript = '';
-          for (let i = event.resultIndex; i < event.results.length; ++i) {
-            currentTranscript += event.results[i][0].transcript;
-          }
-          setVoiceTranscript(currentTranscript);
-
-          if (event.results[event.results.length - 1].isFinal) {
-            const finalUtterance = currentTranscript.trim();
-            setVoiceTranscript('');
-            setIsListening(false);
-            await handleUserUtterance(finalUtterance);
-          }
-        };
-
-        recognition.onerror = async (e: any) => {
-          console.warn('Sidepanel Speech error:', e);
-          if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-            await delegateSpeechToTab();
-          } else {
-            setIsListening(false);
-            setAssistantStatus('Click mic to speak or type in the box below.');
-          }
-        };
-
-        recognition.onend = () => {
-          setIsListening(false);
-        };
-
-        recognition.start();
-        return;
-      } catch (e) {}
     }
 
     await delegateSpeechToTab();
@@ -1212,28 +1322,26 @@ export const SidePanelApp: React.FC = () => {
 
   const delegateSpeechToTab = async () => {
     try {
-      if (typeof chrome !== 'undefined' && chrome.tabs) {
+      if (typeof chrome !== 'undefined' && chrome.tabs && chrome.scripting) {
         const tabs = await chrome.tabs.query({ active: true });
         const targetTab = tabs.find(t => t.id && !t.url?.startsWith('chrome-extension://')) || tabs[0];
         if (targetTab?.id) {
           setIsListening(true);
-          setAssistantStatus('🎙️ Listening via Active Webpage Mic...');
-          chrome.tabs.sendMessage(targetTab.id, {
-            type: 'START_TAB_VOICE',
-            language: voiceLanguage
-          }, (res) => {
-            if (chrome.runtime.lastError || !res?.success) {
-              setIsListening(false);
-              setMicBlocked(true);
-              setAssistantStatus('Microphone blocked by Chrome. Click "Setup Mic" below.');
-            }
+          setAssistantStatus('🎙️ Requesting Mic on Active Tab... Please allow mic if prompted.');
+          
+          await chrome.scripting.executeScript({
+            target: { tabId: targetTab.id },
+            func: startInTabSpeechRecognition,
+            args: [voiceLanguage]
           });
           return;
         }
       }
-    } catch (e) {
+    } catch (e: any) {
+      console.warn('Delegate speech error:', e);
       setIsListening(false);
       setMicBlocked(true);
+      setAssistantStatus('Microphone blocked by Chrome. You can type in the prompt box below!');
     }
   };
 
@@ -1439,21 +1547,6 @@ export const SidePanelApp: React.FC = () => {
       }
     } catch (e) {}
   };
-
-  const filteredElements = pageElements.filter(el =>
-    (el.label || '').toLowerCase().includes(searchFilter.toLowerCase()) ||
-    (el.type || '').toLowerCase().includes(searchFilter.toLowerCase()) ||
-    (el.name || '').toLowerCase().includes(searchFilter.toLowerCase())
-  );
-
-  const filteredLinks = pageLinks.filter(l =>
-    (l.text || '').toLowerCase().includes(searchFilter.toLowerCase()) ||
-    (l.url || '').toLowerCase().includes(searchFilter.toLowerCase())
-  );
-
-  const filteredDocs = pageDocs.filter(d =>
-    (d.text || '').toLowerCase().includes(searchFilter.toLowerCase())
-  );
 
   return (
     <div className="min-h-screen bg-[#030712] text-white flex flex-col font-sans">
@@ -1978,17 +2071,6 @@ export const SidePanelApp: React.FC = () => {
            ======================================================== */}
         {activeTab === 'outline' && (
           <div className="space-y-3">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-3 text-slate-400" />
-              <input
-                type="text"
-                value={searchFilter}
-                onChange={e => setSearchFilter(e.target.value)}
-                placeholder="Search questions, links, PDFs..."
-                className="w-full !bg-slate-900 !border-slate-800 !text-white rounded-xl pl-9 pr-3 py-2 text-xs focus:outline-none focus:!border-emerald-500"
-              />
-            </div>
-
             <div className="flex bg-slate-900/80 p-1 rounded-xl border border-slate-800 text-[11px] font-bold">
               <button
                 onClick={() => setOutlineSubTab('forms')}
@@ -2018,14 +2100,14 @@ export const SidePanelApp: React.FC = () => {
 
             {outlineSubTab === 'forms' && (
               <div className="space-y-2 max-h-80 overflow-y-auto">
-                {filteredElements.length === 0 ? (
+                {pageElements.length === 0 ? (
                   <div className="p-4 bg-slate-900/50 border border-slate-800 rounded-xl text-center text-xs text-slate-400 space-y-1">
                     <AlertCircle className="w-5 h-5 mx-auto text-slate-500" />
                     <p className="font-semibold text-slate-300">No form inputs detected on active tab.</p>
                     <p className="text-[10px] text-slate-500">Navigate to an application page or click Refresh above.</p>
                   </div>
                 ) : (
-                  filteredElements.map((el, idx) => (
+                  pageElements.map((el, idx) => (
                     <div
                       key={idx}
                       onClick={() => handleJump(el.id)}
@@ -2055,13 +2137,13 @@ export const SidePanelApp: React.FC = () => {
 
             {outlineSubTab === 'links' && (
               <div className="space-y-2 max-h-80 overflow-y-auto">
-                {filteredLinks.length === 0 ? (
+                {pageLinks.length === 0 ? (
                   <div className="p-4 bg-slate-900/50 border border-slate-800 rounded-xl text-center text-xs text-slate-400 space-y-1">
                     <AlertCircle className="w-5 h-5 mx-auto text-slate-500" />
                     <p className="font-semibold text-slate-300">No action links detected on this page.</p>
                   </div>
                 ) : (
-                  filteredLinks.map((link, idx) => (
+                  pageLinks.map((link, idx) => (
                     <div
                       key={idx}
                       className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between text-xs hover:border-emerald-500/40 transition"
@@ -2102,13 +2184,13 @@ export const SidePanelApp: React.FC = () => {
 
             {outlineSubTab === 'docs' && (
               <div className="space-y-2 max-h-80 overflow-y-auto">
-                {filteredDocs.length === 0 ? (
+                {pageDocs.length === 0 ? (
                   <div className="p-4 bg-slate-900/50 border border-slate-800 rounded-xl text-center text-xs text-slate-400 space-y-1">
                     <FileText className="w-5 h-5 mx-auto text-slate-500" />
                     <p className="font-semibold text-slate-300">No PDF documents or circulars found on this page.</p>
                   </div>
                 ) : (
-                  filteredDocs.map((doc, idx) => (
+                  pageDocs.map((doc, idx) => (
                     <a
                       key={idx}
                       href={doc.url}
