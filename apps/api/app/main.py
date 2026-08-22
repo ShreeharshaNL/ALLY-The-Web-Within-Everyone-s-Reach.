@@ -15,6 +15,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.database import engine, Base
+import app.models  # Import all SQLAlchemy models to register them with Base.metadata
 from app.auth.routes import router as auth_router
 from app.users.routes import router as users_router
 from app.analysis.routes import router as analysis_router
