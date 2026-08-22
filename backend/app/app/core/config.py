@@ -30,8 +30,7 @@ class Settings(BaseSettings):
     # Database
     DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./relay.db")
     
-    # AI - Google Gemini
-    GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "AIzaSyCbEFQ5vlnK08JdTpw12cJhFwvNCYXCbr4")
+    GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
     GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-1.5-flash")
     
     # AI & Speech Services

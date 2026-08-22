@@ -593,7 +593,7 @@ export const DemoRelayAssistant: React.FC = () => {
 
   return (
     <>
-      {/* Floating trigger button */}
+      {/* Floating trigger button (Positioned on bottom-left) */}
       <button
         onClick={() => {
           if (isOpen) {
@@ -603,7 +603,7 @@ export const DemoRelayAssistant: React.FC = () => {
             runAnalysisAndGreet();
           }
         }}
-        className="fixed bottom-6 right-6 z-50 bg-gradient-to-tr from-emerald-700 to-teal-600 text-white rounded-full px-5 py-3 shadow-2xl flex items-center gap-3 font-bold text-sm border-2 border-white/30 hover:scale-105 transition"
+        className="fixed bottom-6 left-6 z-50 bg-gradient-to-tr from-emerald-700 to-teal-600 text-white rounded-full px-5 py-3 shadow-2xl flex items-center gap-3 font-bold text-sm border-2 border-white/30 hover:scale-105 transition"
         aria-label="Toggle ALLY Accessibility Assistant"
       >
         <span className="text-xl">🎙️</span>
@@ -615,8 +615,8 @@ export const DemoRelayAssistant: React.FC = () => {
       {isOpen && (
         <aside
           role="region"
-          aria-label="ALLY Floating Assistant"
-          className="fixed bottom-24 right-6 w-96 max-h-[82vh] overflow-y-auto z-50 bg-white rounded-3xl p-6 border border-slate-200 shadow-2xl space-y-4 font-sans text-slate-800"
+          aria-label="ALLY Floating Voice Assistant"
+          className="fixed bottom-24 left-6 w-96 max-h-[82vh] overflow-y-auto z-50 bg-white rounded-3xl p-6 border border-slate-200 shadow-2xl space-y-4 font-sans text-slate-800"
         >
           {/* Header */}
           <div className="flex items-center justify-between border-b pb-3">

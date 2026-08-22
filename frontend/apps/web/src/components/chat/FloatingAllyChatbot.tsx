@@ -167,13 +167,16 @@ export const FloatingAllyChatbot: React.FC = () => {
             <div className="relative group">
               {/* Outer pulsing neon ring */}
               <div className="absolute -inset-1.5 bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full blur-md opacity-70 group-hover:opacity-100 animate-pulse transition duration-500" />
-
-              {/* Circular Floating Trigger Button */}
-              <div className="relative w-16 h-16 rounded-full bg-zinc-950 border-2 border-emerald-500/70 shadow-2xl text-white flex items-center justify-center">
-                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-400 to-teal-500 p-0.5 shadow-md flex items-center justify-center">
-                  <div className="w-full h-full bg-zinc-950 rounded-full flex items-center justify-center">
-                    <Bot className="w-6 h-6 text-emerald-400" />
-                  </div>
+              {/* Floating Trigger Button */}
+              <div className="relative flex items-center gap-2.5 px-4 py-3.5 rounded-full bg-zinc-950 border border-emerald-500/50 shadow-2xl text-white">
+                <div className="w-8 h-8 rounded-full overflow-hidden bg-emerald-500/10 shadow-md shrink-0 flex items-center justify-center border border-emerald-500/40 p-1">
+                  <img src="/image.png" alt="ALLY" className="w-full h-full object-contain" />
+                </div>
+                <div className="hidden sm:flex flex-col text-left">
+                  <span className="text-xs font-black tracking-tight text-white flex items-center gap-1">
+                    ALLY AI <Sparkles className="w-3 h-3 text-emerald-400 fill-emerald-400" />
+                  </span>
+                  <span className="text-[9px] font-mono font-bold text-emerald-400">Gemini 1.5 Flash</span>
                 </div>
               </div>
             </div>
@@ -210,10 +213,8 @@ export const FloatingAllyChatbot: React.FC = () => {
               }`}
             >
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 p-0.5 shadow-md shrink-0 flex items-center justify-center">
-                  <div className="w-full h-full bg-zinc-950 rounded-[10px] flex items-center justify-center">
-                    <Bot className="w-5 h-5 text-emerald-400" />
-                  </div>
+                <div className="w-8 h-8 rounded-full overflow-hidden bg-emerald-500/10 shadow-md shrink-0 flex items-center justify-center border border-emerald-500/40 p-1">
+                  <img src="/image.png" alt="ALLY" className="w-full h-full object-contain" />
                 </div>
                 <div>
                   <div className="flex items-center gap-1.5">

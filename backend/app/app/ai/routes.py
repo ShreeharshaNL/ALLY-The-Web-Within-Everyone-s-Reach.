@@ -111,3 +111,40 @@ async def chat(req: ChatRequest):
             spoken_response="I'm here to help you navigate and fill out any government or digital form."
         )
 
+
+@router.post("/ocr", response_model=ExtractDocumentFieldsResponse)
+async def ocr_document(req: ExtractDocumentFieldsRequest):
+    """
+    Uses Gemini 1.5 Flash Vision Multimodal OCR to parse uploaded document photos.
+    """
+    res = await ai_service.ocr_extract_document(req.image_base64, req.id_type_hint)
+    return ExtractDocumentFieldsResponse(**res)
+
+@router.post("/voice-form-fill")
+async def voice_form_fill(payload: Dict[str, Any]):
+    """
+    Voice Form Auto-Fill endpoint for Google Forms & Citizen Portals.
+    Maps citizen speech (English/Kannada) to active DOM input fields using Gemini.
+    """
+    transcript = payload.get("speech_transcript") or payload.get("transcript", "")
+    dom_fields = payload.get("dom_fields") or payload.get("fields", [])
+    language = payload.get("language", "en-IN")
+    
+    result = await ai_service.voice_form_fill(transcript, dom_fields, language)
+    return result
+
+
+@router.post("/translate-batch")
+async def translate_batch(payload: Dict[str, Any]):
+    """
+    Translates a list of webpage text snippets into target language (e.g. 'kn' for Kannada, 'en' for English).
+    """
+    texts = payload.get("texts", [])
+    target_language = payload.get("target_language", "kn")
+    
+    translations = await ai_service.translate_batch(texts, target_language)
+    return {"translations": translations}
+
+
+
+

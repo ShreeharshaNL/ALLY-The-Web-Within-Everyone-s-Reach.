@@ -72,26 +72,11 @@ export const Hero: React.FC = () => {
 
   return (
     <section
-      className={`relative overflow-hidden pt-14 pb-24 lg:pt-20 lg:pb-32 transition-colors ${
-        isLight ? 'bg-slate-50 text-slate-900' : 'bg-[#030712] text-white'
+      className={`relative overflow-hidden pt-14 pb-24 lg:pt-20 lg:pb-32 transition-colors bg-transparent ${
+        isLight ? 'text-slate-900' : 'text-white'
       }`}
     >
-      {/* 1. Dynamic Abstract Image Background (Light Grid vs Dark Mesh) */}
-      <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
-        <img
-          src={isLight ? '/assets/light-grid.jpg' : '/assets/dark-mesh.jpg'}
-          alt="Abstract Backdrop"
-          className={`w-full h-full object-cover object-center ${isLight ? 'opacity-70' : 'opacity-40'}`}
-        />
-        <div
-          className={`absolute inset-0 bg-gradient-to-t ${
-            isLight
-              ? 'from-slate-50 via-slate-50/50 to-slate-50/80'
-              : 'from-[#030712] via-[#030712]/60 to-[#030712]/90'
-          }`}
-        />
-      </div>
-
+      {/* Transparent Hero Container (Uses Global Fixed ALLY Logo Background) */}
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Golden Ratio (61.8% / 38.2%) Two-Column Layout */}
         <div className="flex flex-col lg:flex-row items-center gap-12 lg:gap-14">
@@ -99,17 +84,19 @@ export const Hero: React.FC = () => {
           {/* Major Column (61.8% Proportion) */}
           <div className="w-full lg:w-[61.8%] space-y-7 text-center lg:text-left">
             
-            {/* Eyebrow Tag */}
+            {/* Prominent Eyebrow Tag with ALLY Logo */}
             <div
-              className={`inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full text-xs font-bold shadow-sm backdrop-blur-md ${
+              className={`inline-flex items-center gap-3 px-4 py-2 rounded-2xl text-xs font-bold shadow-md backdrop-blur-md ${
                 isLight
                   ? 'bg-white border border-emerald-300 text-emerald-800'
-                  : 'bg-[#0b1329]/90 border border-emerald-500/30 text-emerald-400'
+                  : 'bg-[#0b1329]/95 border border-emerald-500/40 text-emerald-400'
               }`}
             >
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="font-mono uppercase tracking-widest text-[11px]">
-                {isKannada ? 'ಭಾರತೀಯ ನಾಗರಿಕ ಸೇವೆಗಳಿಗಾಗಿ ಎಐ ಪ್ರವೇಶಸಾಧ್ಯತಾ ವೇದಿಕೆ' : 'AI Accessibility Platform for Indian Portals'}
+              <div className="w-6 h-6 rounded-full overflow-hidden bg-emerald-500/10 shadow-sm flex items-center justify-center shrink-0 border border-emerald-500/40 p-0.5">
+                <img src="/image.png" alt="ALLY" className="w-full h-full object-contain" />
+              </div>
+              <span className="font-mono uppercase tracking-wider text-[11px]">
+                {isKannada ? 'ಅಲೈ (ALLY) • ಭಾರತೀಯ ಸೇವೆಗಳಿಗಾಗಿ ಎಐ ಪ್ರವೇಶಸಾಧ್ಯತಾ ವೇದಿಕೆ' : 'ALLY • AI Accessibility & Portal Reader'}
               </span>
             </div>
 
@@ -194,7 +181,10 @@ export const Hero: React.FC = () => {
               {/* Header Bar */}
               <div className={`flex items-center justify-between border-b pb-4 ${isLight ? 'border-slate-200' : 'border-slate-800'}`}>
                 <div className="flex items-center gap-2.5">
-                  <div className={`w-2.5 h-2.5 rounded-full ${simState === 'listening' ? 'bg-rose-500 animate-ping' : simState === 'speaking' ? 'bg-cyan-400 animate-pulse' : 'bg-emerald-500'}`} />
+                  <div className="w-6 h-6 rounded-full overflow-hidden bg-emerald-500/10 shadow-sm flex items-center justify-center shrink-0 border border-emerald-500/40 p-0.5">
+                    <img src="/image.png" alt="ALLY" className="w-full h-full object-contain" />
+                  </div>
+                  <div className={`w-2 h-2 rounded-full ${simState === 'listening' ? 'bg-rose-500 animate-ping' : simState === 'speaking' ? 'bg-cyan-400 animate-pulse' : 'bg-emerald-500'}`} />
                   <span className="text-xs font-mono font-bold uppercase tracking-wider">
                     {simState === 'listening' ? 'Listening...' : simState === 'speaking' ? 'Speaking...' : 'ALLY Voice Console'}
                   </span>
