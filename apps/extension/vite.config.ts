@@ -8,6 +8,12 @@ const __dirname = dirname(__filename);
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    alias: {
+      '@relay/shared-types': resolve(__dirname, '../../packages/shared-types/src/index.ts'),
+      '@relay/shared-utils': resolve(__dirname, '../../packages/shared-utils/src/index.ts'),
+    },
+  },
   build: {
     outDir: 'dist',
     emptyOutDir: true,
