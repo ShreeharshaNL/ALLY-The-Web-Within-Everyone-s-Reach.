@@ -510,14 +510,20 @@ Return ONLY JSON:
         tl = t.lower()
         is_kn = language == "kn-IN" or any(c in t for c in ['ನನ್ನ', 'ಹೆಸರು', 'ದಿನಾಂಕ', 'ವಿಳಾಸ', 'ಗಂಡು', 'ಹೆಣ್ಣು', 'ಮೊಬೈಲ್', 'ಸಾಕು', 'ನಿಲ್ಲಿಸಿ', 'ಸಲ್ಲಿಸಿ'])
 
-        # 0a. Stop talking command
-        if any(k in tl for k in ["stop talking", "stop speaking", "be quiet", "shut up", "pause", "ಸಾಕು", "ನಿಲ್ಲಿಸಿ", "ಮಾತಾಡಬೇಡಿ"]):
+        # 0a. Standalone Interrupt / Stop command (Immediately silence and transition to listen)
+        if tl in ["interrupt", "please interrupt", "stop", "wait", "hold on", "listen", "pause", "be quiet", "stop talking", "stop speaking", "shut up", "ಸಾಕು", "ನಿಲ್ಲಿಸಿ", "ತಡಿ", "ಮಾತಾಡಬೇಡಿ"]:
             return {
-                "actions": [{"type": "STOP_TALKING"}],
+                "actions": [{"type": "INTERRUPT_LISTEN"}],
                 "spoken_confirmation": ""
             }
 
-        # 0b. Scroll commands
+        # 0b. Strip interrupt prefix if user says "interrupt, go to email" or "stop and fill my phone"
+        t_stripped = re.sub(r'^(?:interrupt|please interrupt|stop|wait|hold on|listen|ಸಾಕು|ನಿಲ್ಲಿಸಿ|ತಡಿ)\s*[,.:;]?\s*(?:and\s+)?', '', t, flags=re.IGNORECASE).strip()
+        if t_stripped:
+            t = t_stripped
+            tl = t.lower()
+
+        # 0c. Scroll commands
         if any(k in tl for k in ["scroll down", "go down", "page down", "ಕೆಳಗೆ ಸ್ಕ್ರಾಲ್", "ಕೆಳಗೆ"]):
             return {
                 "actions": [{"type": "SCROLL", "direction": "down"}],

@@ -739,6 +739,13 @@ function startInTabSpeechRecognition(lang: string) {
     rec.interimResults = true;
     rec.lang = lang || 'en-IN';
 
+    const stopSpeech = () => {
+      if ('speechSynthesis' in window) {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+      }
+      chrome.runtime.sendMessage({ type: 'TAB_VOICE_SPEECH_START' });
+    };
+
     rec.onstart = () => {
       if ('speechSynthesis' in window) {
         try { window.speechSynthesis.cancel(); } catch (e) {}
@@ -746,13 +753,9 @@ function startInTabSpeechRecognition(lang: string) {
       chrome.runtime.sendMessage({ type: 'TAB_VOICE_STARTED' });
     };
 
-    rec.onspeechstart = () => {
-      // Immediate barge-in silence
-      if ('speechSynthesis' in window) {
-        try { window.speechSynthesis.cancel(); } catch (e) {}
-      }
-      chrome.runtime.sendMessage({ type: 'TAB_VOICE_SPEECH_START' });
-    };
+    rec.onspeechstart = stopSpeech;
+    rec.onsoundstart = stopSpeech;
+    rec.onaudiostart = stopSpeech;
 
     rec.onresult = (e: any) => {
       if ('speechSynthesis' in window) {
@@ -902,17 +905,35 @@ export const SidePanelApp: React.FC = () => {
     if (typeof chrome === 'undefined' || !chrome.runtime?.onMessage) return;
 
     const messageListener = (msg: any) => {
-      if (msg.type === 'TAB_VOICE_STARTED') {
+      if (msg.type === 'TAB_VOICE_SPEECH_START') {
+        if ('speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
+        setIsReadingAloud(false);
+        setAssistantStatus('🎙️ Interrupted! Listening to you...');
+      } else if (msg.type === 'TAB_VOICE_STARTED') {
+        if ('speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
+        setIsReadingAloud(false);
         setIsListening(true);
         setMicBlocked(false);
         setAssistantStatus(
           voiceLanguage === 'kn-IN'
             ? '🎙️ ಆಲಿಸಲಾಗುತ್ತಿದೆ... ನಿಮ್ಮ ವಿವರಗಳನ್ನು ಮಾತನಾಡಿ.'
-            : '🎙️ Listening... Speak your form answers (e.g. name, email, phone).'
+            : '🎙️ Listening... Speak your form answers or navigation commands.'
         );
       } else if (msg.type === 'TAB_VOICE_INTERIM') {
+        if ('speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
+        setIsReadingAloud(false);
         setVoiceTranscript(msg.transcript || '');
       } else if (msg.type === 'TAB_VOICE_FINAL') {
+        if ('speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
+        setIsReadingAloud(false);
         const txt = (msg.transcript || '').trim();
         setVoiceTranscript(txt);
         setIsListening(false);
@@ -1116,6 +1137,11 @@ export const SidePanelApp: React.FC = () => {
     utterance.lang = voiceLanguage;
     utterance.rate = 0.95;
 
+    utterance.onstart = () => {
+      // Proactively listen in tab so if user speaks or says "interrupt", speech cancels immediately
+      delegateSpeechToTab();
+    };
+
     utterance.onend = () => {
       setIsReadingAloud(false);
       setAssistantStatus('✓ Reading complete. Click mic or speak your answers!');
@@ -1130,25 +1156,37 @@ export const SidePanelApp: React.FC = () => {
   };
 
   // Process user utterance
-  const handleUserUtterance = async (utterance: string) => {
-    if (!utterance.trim()) return;
+  const handleUserUtterance = async (rawUtterance: string) => {
+    if (!rawUtterance.trim()) return;
 
     // 1. Immediately cancel any currently active speech synthesis (Barge-In)
     if ('speechSynthesis' in window) {
       try { window.speechSynthesis.cancel(); } catch (e) {}
     }
+    setIsReadingAloud(false);
 
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const lowerU = utterance.trim().toLowerCase();
+    const lowerU = rawUtterance.trim().toLowerCase();
 
-    // Check for direct stop talking commands
-    if (lowerU === 'stop' || lowerU === 'stop talking' || lowerU === 'quiet' || lowerU === 'shut up' || lowerU === 'ಸಾಕು' || lowerU === 'ನಿಲ್ಲಿಸಿ' || lowerU === 'ಮಾತಾಡಬೇಡಿ') {
-      setChatHistory(prev => [...prev, { sender: 'user', text: utterance, timestamp: timeStr }, { sender: 'ally', text: 'Voice assistant stopped.', timestamp: timeStr }]);
-      setAssistantStatus('Voice assistant stopped.');
+    // Check for direct standalone interrupt / stop commands
+    if (lowerU === 'interrupt' || lowerU === 'please interrupt' || lowerU === 'stop' || lowerU === 'stop talking' || lowerU === 'quiet' || lowerU === 'shut up' || lowerU === 'wait' || lowerU === 'listen' || lowerU === 'hold on' || lowerU === 'ಸಾಕು' || lowerU === 'ನಿಲ್ಲಿಸಿ' || lowerU === 'ತಡಿ' || lowerU === 'ಮಾತಾಡಬೇಡಿ') {
+      setChatHistory(prev => [
+        ...prev,
+        { sender: 'user', text: rawUtterance, timestamp: timeStr },
+        { sender: 'ally', text: '🎙️ Interrupted! Listening for your command...', timestamp: timeStr }
+      ]);
+      setAssistantStatus('🎙️ Interrupted! Listening for your command...');
+      setTimeout(() => {
+        startVoiceListening();
+      }, 150);
       return;
     }
 
-    setChatHistory(prev => [...prev, { sender: 'user', text: utterance, timestamp: timeStr }]);
+    // Strip interrupt prefix if user spoke "interrupt, go to email" or "stop and fill my phone"
+    const utterance = rawUtterance.replace(/^(?:interrupt|please interrupt|stop|wait|hold on|listen|ಸಾಕು|ನಿಲ್ಲಿಸಿ|ತಡಿ)\s*[,.:;]?\s*(?:and\s+)?/i, '').trim() || rawUtterance;
+    const cleanLower = utterance.toLowerCase();
+
+    setChatHistory(prev => [...prev, { sender: 'user', text: rawUtterance, timestamp: timeStr }]);
     setAssistantStatus(`🤖 ALLY is processing: "${utterance}"...`);
 
     try {

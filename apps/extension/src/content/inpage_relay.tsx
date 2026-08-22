@@ -358,10 +358,14 @@ export const InPageRelay: React.FC = () => {
         try { window.speechSynthesis.cancel(); } catch (e) {}
       }
 
-      recognition.onstart = () => {
+      const stopSpeech = () => {
         if ('speechSynthesis' in window) {
           try { window.speechSynthesis.cancel(); } catch (e) {}
         }
+      };
+
+      recognition.onstart = () => {
+        stopSpeech();
         setIsActive(true);
         setStatusBadge('ready');
         setAssistantMessage(
@@ -371,16 +375,12 @@ export const InPageRelay: React.FC = () => {
         );
       };
 
-      recognition.onspeechstart = () => {
-        if ('speechSynthesis' in window) {
-          try { window.speechSynthesis.cancel(); } catch (e) {}
-        }
-      };
+      recognition.onspeechstart = stopSpeech;
+      recognition.onsoundstart = stopSpeech;
+      recognition.onaudiostart = stopSpeech;
 
       recognition.onresult = async (event: any) => {
-        if ('speechSynthesis' in window) {
-          try { window.speechSynthesis.cancel(); } catch (e) {}
-        }
+        stopSpeech();
         let currentText = '';
         for (let i = event.resultIndex; i < event.results.length; ++i) {
           currentText += event.results[i][0].transcript;
@@ -388,17 +388,20 @@ export const InPageRelay: React.FC = () => {
         setTranscript(currentText);
 
         if (event.results[event.results.length - 1].isFinal) {
-          const finalUtterance = currentText.trim();
-          setTranscript(finalUtterance);
-          const lowerU = finalUtterance.toLowerCase();
+          const rawUtterance = currentText.trim();
+          setTranscript(rawUtterance);
+          const lowerU = rawUtterance.toLowerCase();
 
-          // Check for direct stop talking commands
-          if (lowerU === 'stop' || lowerU === 'stop talking' || lowerU === 'quiet' || lowerU === 'shut up' || lowerU === 'ಸಾಕು' || lowerU === 'ನಿಲ್ಲಿಸಿ' || lowerU === 'ಮಾತಾಡಬೇಡಿ') {
-            setIsActive(false);
-            setStatusBadge('idle');
-            setAssistantMessage('Voice assistant stopped.');
+          // Check for direct standalone interrupt / stop commands
+          if (lowerU === 'interrupt' || lowerU === 'please interrupt' || lowerU === 'stop' || lowerU === 'stop talking' || lowerU === 'quiet' || lowerU === 'shut up' || lowerU === 'wait' || lowerU === 'listen' || lowerU === 'hold on' || lowerU === 'ಸಾಕು' || lowerU === 'ನಿಲ್ಲಿಸಿ' || lowerU === 'ತಡಿ' || lowerU === 'ಮಾತಾಡಬೇಡಿ') {
+            stopSpeech();
+            setStatusBadge('ready');
+            setAssistantMessage('🎙️ Interrupted! Listening for your command...');
             return;
           }
+
+          // Strip interrupt prefix if user spoke "interrupt, go to email" or "stop and fill my phone"
+          const finalUtterance = rawUtterance.replace(/^(?:interrupt|please interrupt|stop|wait|hold on|listen|ಸಾಕು|ನಿಲ್ಲಿಸಿ|ತಡಿ)\s*[,.:;]?\s*(?:and\s+)?/i, '').trim() || rawUtterance;
 
           setAssistantMessage(`Processing: "${finalUtterance}"...`);
           
