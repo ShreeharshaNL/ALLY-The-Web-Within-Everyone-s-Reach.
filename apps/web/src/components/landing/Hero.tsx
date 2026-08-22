@@ -128,32 +128,45 @@ export const Hero: React.FC = () => {
 
             {/* Action CTAs */}
             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-4 pt-2">
-              <Link
-                to="/demo"
+              <a
+                href="#install"
                 className="px-8 py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-sm shadow-xl shadow-emerald-500/20 flex items-center justify-center gap-2.5 transition transform hover:-translate-y-0.5"
               >
-                <span>{isKannada ? 'ಲೈವ್ ಡೆಮೊ ಪೋರ್ಟಲ್' : 'Launch Citizen Demo Portal'}</span>
+                <span>{isKannada ? 'Chrome ವಿಸ್ತರಣೆ ಪಡೆಯಿರಿ' : 'Download Chrome Extension'}</span>
                 <ArrowRight className="w-4 h-4" />
-              </Link>
+              </a>
 
-              <button
-                onClick={handleHearIntroduction}
+              <a
+                href="https://github.com/ShreeharshaNL/ally-extension"
+                target="_blank"
+                rel="noopener noreferrer"
                 className={`px-6 py-4 rounded-2xl border font-bold text-sm flex items-center justify-center gap-2.5 transition backdrop-blur-md ${
                   isLight
                     ? 'bg-white hover:bg-slate-100 border-slate-300 text-slate-800 shadow-sm'
                     : 'bg-[#0b1329]/90 hover:bg-[#111c38] border-slate-700/80 text-white'
                 }`}
               >
+                <span>GitHub Repo</span>
+              </a>
+
+              <button
+                onClick={handleHearIntroduction}
+                className={`px-5 py-4 rounded-2xl border font-bold text-sm flex items-center justify-center gap-2 transition backdrop-blur-md ${
+                  isLight
+                    ? 'bg-white hover:bg-slate-100 border-slate-300 text-slate-800 shadow-sm'
+                    : 'bg-[#0b1329]/90 hover:bg-[#111c38] border-slate-700/80 text-white'
+                }`}
+              >
                 <Volume2 className="w-4 h-4 text-emerald-500" />
-                <span>{isKannada ? 'ಪರಿಚಯ ಆಲಿಸಿ' : 'Hear Audio Intro'}</span>
+                <span>{isKannada ? 'ಆಲಿಸಿ' : 'Audio Intro'}</span>
               </button>
 
               <button
                 onClick={handleStopAudio}
-                className="px-5 py-4 rounded-2xl bg-rose-950/70 hover:bg-rose-900 border border-rose-800/80 text-rose-300 font-bold text-sm flex items-center justify-center gap-2 transition"
+                className="p-4 rounded-2xl bg-rose-950/70 hover:bg-rose-900 border border-rose-800/80 text-rose-300 font-bold text-sm flex items-center justify-center transition"
+                title="Stop Audio"
               >
                 <Square className="w-3.5 h-3.5 fill-rose-400 text-rose-400" />
-                <span>Stop</span>
               </button>
             </div>
 
