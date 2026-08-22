@@ -1,16 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../services/api';
-import { Shield, AlertCircle, Loader2, Mail, Lock, User as UserIcon, Sparkles } from 'lucide-react';
+import { Shield, AlertCircle, Loader2, Mail, Lock, User as UserIcon } from 'lucide-react';
+import { BrandLogo } from '../components/BrandLogo';
 
-/**
- * LoginPage — DayNight Studio aesthetic (dark-first, zinc-950, emerald accents).
- * Spec §4: bg-zinc-950, inputs: bg-white/5 border-white/10 focus:ring-emerald-500,
- * buttons: bg-emerald-600 hover:bg-emerald-500 shadow-glow-emerald
- */
 export const LoginPage: React.FC = () => {
-  const { loginWithGoogleRedirect, login, user } = useAuth();
+  const { loginWithGoogleRedirect, login, register, user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -55,16 +50,7 @@ export const LoginPage: React.FC = () => {
     setErrorMsg(null);
     try {
       if (isSignUp) {
-        // Register directly using api.auth.register to prevent automatic login
-        await api.auth.register(email, password, fullName);
-        // Remove token saved in localStorage by api.auth.register
-        localStorage.removeItem('relay_token');
-        // Clear all form inputs
-        setEmail('');
-        setPassword('');
-        setFullName('');
-        // Toggle view to Sign In
-        setIsSignUp(false);
+        await register(email, password, fullName);
       } else {
         await login(email, password);
       }
@@ -76,66 +62,39 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-zinc-950 relative overflow-hidden">
+    <div className="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-zinc-950 relative overflow-hidden font-sans">
       {/* Ambient glow */}
       <div
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 60% 40% at 50% 0%, rgba(5,150,105,0.12) 0%, transparent 70%)',
+            'radial-gradient(ellipse 60% 40% at 50% 0%, rgba(16,185,129,0.15) 0%, transparent 70%)',
         }}
       />
 
       <div className="relative max-w-md w-full space-y-6">
-        {/* Brand */}
-        <div className="text-center space-y-4">
-          <div className="mx-auto w-fit">
-            <div
-              className="relative flex items-center justify-center"
-              style={{ width: 72, height: 72 }}
-            >
-              <img
-                src="/image.png"
-                alt="ALLY Logo"
-                className="h-16 w-auto object-contain rounded-2xl logo-adaptive"
-                style={{ filter: 'none' }}
-                onError={e => {
-                  (e.currentTarget as HTMLImageElement).style.display = 'none';
-                  (e.currentTarget.nextElementSibling as HTMLElement).style.display = 'flex';
-                }}
-              />
-              {/* Fallback icon */}
-              <div
-                className="hidden items-center justify-center rounded-2xl text-white text-2xl font-black"
-                style={{
-                  width: 64,
-                  height: 64,
-                  background: 'linear-gradient(135deg, #059669 0%, #0d9488 100%)',
-                  boxShadow: '0 0 24px rgba(5,150,105,0.35)',
-                }}
-              >
-                ✦
-              </div>
-            </div>
+        {/* Brand Logo Highlighted */}
+        <div className="text-center space-y-3 flex flex-col items-center">
+          <div className="p-2 rounded-2xl bg-zinc-900/80 border border-emerald-500/20 shadow-xl shadow-emerald-500/10 backdrop-blur-md">
+            <BrandLogo size={52} />
           </div>
 
           <div>
-            <h1 className="text-2xl font-extrabold text-zinc-100 tracking-tight">
+            <h1 className="text-2xl font-black text-white tracking-tight">
               {isSignUp ? 'Create your ALLY account' : 'Welcome back to ALLY'}
             </h1>
-            <p className="mt-1.5 text-sm text-zinc-500 max-w-xs mx-auto leading-relaxed">
+            <p className="mt-1 text-xs text-zinc-400 max-w-xs mx-auto leading-relaxed">
               The Web, Within Everyone's Reach.
             </p>
           </div>
         </div>
 
         {/* Card */}
-        <div className="glass-panel p-8 space-y-5">
-
+        <div className="bg-zinc-900/80 backdrop-blur-xl border border-zinc-800 rounded-3xl p-8 space-y-5 shadow-2xl">
           {/* Error */}
           {errorMsg && (
-            <div className="bg-red-500/10 border border-red-500/20 text-red-300 p-3.5 rounded-xl text-sm flex items-start gap-2.5 animate-fade-in-up">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-400" />
+            <div className="bg-rose-500/10 border border-rose-500/30 text-rose-300 p-3.5 rounded-xl text-xs flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
               <span>{errorMsg}</span>
             </div>
           )}
@@ -144,12 +103,11 @@ export const LoginPage: React.FC = () => {
           <form onSubmit={handleSubmit} className="space-y-4">
             {isSignUp && (
               <div className="space-y-1.5">
-                <label className="input-label" htmlFor="ally-full-name">Full Name</label>
+                <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider font-mono" htmlFor="ally-full-name">
+                  Full Name
+                </label>
                 <div className="relative">
-                  <span
-                    className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-zinc-500 pointer-events-none"
-                    style={{ pointerEvents: 'none' }}
-                  >
+                  <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-zinc-500 pointer-events-none">
                     <UserIcon className="w-4 h-4" />
                   </span>
                   <input
@@ -157,9 +115,8 @@ export const LoginPage: React.FC = () => {
                     type="text"
                     placeholder="Enter your full name"
                     value={fullName}
-                    onChange={e => setFullName(e.target.value)}
-                    className="w-full pl-10 pr-4"
-                    style={{ paddingLeft: '2.5rem' }}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="w-full pl-10 pr-4 py-3 bg-zinc-950/70 border border-zinc-700/80 rounded-xl text-white text-xs placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition"
                     required
                   />
                 </div>
@@ -167,12 +124,11 @@ export const LoginPage: React.FC = () => {
             )}
 
             <div className="space-y-1.5">
-              <label className="input-label" htmlFor="ally-email">Email Address</label>
+              <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider font-mono" htmlFor="ally-email">
+                Email Address
+              </label>
               <div className="relative">
-                <span
-                  className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-zinc-500 pointer-events-none"
-                  style={{ pointerEvents: 'none' }}
-                >
+                <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-zinc-500 pointer-events-none">
                   <Mail className="w-4 h-4" />
                 </span>
                 <input
@@ -180,21 +136,19 @@ export const LoginPage: React.FC = () => {
                   type="email"
                   placeholder="you@example.com"
                   value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  className="w-full pl-10 pr-4"
-                  style={{ paddingLeft: '2.5rem' }}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full pl-10 pr-4 py-3 bg-zinc-950/70 border border-zinc-700/80 rounded-xl text-white text-xs placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition"
                   required
                 />
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label className="input-label" htmlFor="ally-password">Password</label>
+              <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider font-mono" htmlFor="ally-password">
+                Password
+              </label>
               <div className="relative">
-                <span
-                  className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-zinc-500 pointer-events-none"
-                  style={{ pointerEvents: 'none' }}
-                >
+                <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-zinc-500 pointer-events-none">
                   <Lock className="w-4 h-4" />
                 </span>
                 <input
@@ -202,9 +156,8 @@ export const LoginPage: React.FC = () => {
                   type="password"
                   placeholder="••••••••"
                   value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  className="w-full pl-10 pr-4"
-                  style={{ paddingLeft: '2.5rem' }}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full pl-10 pr-4 py-3 bg-zinc-950/70 border border-zinc-700/80 rounded-xl text-white text-xs placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition"
                   required
                 />
               </div>
@@ -214,20 +167,20 @@ export const LoginPage: React.FC = () => {
               id="ally-auth-submit"
               type="submit"
               disabled={loading || googleLoading}
-              className="btn-primary w-full flex items-center justify-center gap-2 py-3"
+              className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition"
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>{isSignUp ? 'Create Account' : 'Sign In'}</span>
+              <span>{isSignUp ? 'Create ALLY Account' : 'Sign In'}</span>
             </button>
           </form>
 
           {/* Divider */}
           <div className="relative">
             <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-white/[0.07]" />
+              <div className="w-full border-t border-zinc-800" />
             </div>
-            <div className="relative flex justify-center text-[11px] uppercase tracking-wider">
-              <span className="bg-zinc-900 px-2.5 text-zinc-600">Or continue with</span>
+            <div className="relative flex justify-center text-[10px] uppercase tracking-wider font-mono">
+              <span className="bg-zinc-900 px-2.5 text-zinc-500">Or continue with</span>
             </div>
           </div>
 
@@ -236,7 +189,7 @@ export const LoginPage: React.FC = () => {
             id="ally-google-signin"
             onClick={handleGoogleClick}
             disabled={loading || googleLoading}
-            className="btn-ghost w-full flex items-center justify-center gap-3 py-3"
+            className="w-full py-3 rounded-xl border border-zinc-700 bg-zinc-950 hover:bg-zinc-800 text-zinc-200 text-xs font-bold flex items-center justify-center gap-3 transition"
           >
             {googleLoading ? (
               <Loader2 className="w-4 h-4 animate-spin text-zinc-400" />
@@ -252,11 +205,11 @@ export const LoginPage: React.FC = () => {
           </button>
 
           {/* Toggle */}
-          <p className="text-center text-xs text-zinc-600">
+          <p className="text-center text-xs text-zinc-500">
             {isSignUp ? 'Already have an account? ' : "Don't have an account? "}
             <button
               onClick={() => { setIsSignUp(!isSignUp); setErrorMsg(null); }}
-              className="text-emerald-500 hover:text-emerald-400 font-semibold transition-colors"
+              className="text-emerald-400 hover:text-emerald-300 font-bold transition-colors"
             >
               {isSignUp ? 'Sign In' : 'Sign Up'}
             </button>
@@ -264,9 +217,9 @@ export const LoginPage: React.FC = () => {
         </div>
 
         {/* Security badge */}
-        <div className="flex items-center justify-center gap-2 text-[11px] text-zinc-700">
-          <Shield className="w-3.5 h-3.5 text-emerald-800" />
-          <span>JWT Authentication · bcrypt Password Hashing</span>
+        <div className="flex items-center justify-center gap-2 text-[11px] text-zinc-500 font-mono">
+          <Shield className="w-3.5 h-3.5 text-emerald-500" />
+          <span>Local SQLite / JWT Secure Authentication</span>
         </div>
       </div>
     </div>

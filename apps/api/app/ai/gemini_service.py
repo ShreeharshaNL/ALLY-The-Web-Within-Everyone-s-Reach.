@@ -23,8 +23,9 @@ class AIService:
     """
     def __init__(self):
         self.api_key = settings.GEMINI_API_KEY
-        self.model_name = settings.GEMINI_MODEL or "gemini-1.5-flash"
+        self.model_name = settings.GEMINI_MODEL or "gemini-2.5-flash"
         self.client = None
+        self.text_client = None
         
         if self.api_key:
             try:
@@ -34,6 +35,7 @@ class AIService:
                     self.model_name,
                     generation_config={"response_mime_type": "application/json"}
                 )
+                self.text_client = genai.GenerativeModel(self.model_name)
             except Exception as e:
                 print(f"[ALLY AI] Gemini Client initialization: {e}")
 
@@ -361,4 +363,62 @@ Return ONLY valid JSON (no markdown):
             keyTakeaways=["Review the information before proceeding."]
         )
 
+    async def chat_completion(
+        self,
+        message: str,
+        history: Optional[List[Dict[str, str]]] = None,
+        language: str = "en-IN",
+        page_context: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
+        """
+        Dynamic chat conversational assistant powered directly by Google Gemini 1.5 Flash.
+        Answers user questions about government schemes, website navigation, forms, and general queries in English and Kannada.
+        """
+        if self.client:
+            try:
+                system_instruction = f"""
+                You are ALLY, an empathetic, intelligent, and helpful AI Accessibility Assistant for Indian Citizen Portals and Web Accessibility.
+                The citizen is chatting with you.
+                Language: {language} (respond in natural {'Kannada' if language == 'kn-IN' else 'English'}).
+                Page Context: {json.dumps(page_context or {})}
+                Recent Chat History: {json.dumps(history or [])}
+                Citizen Message: "{message}"
+
+                Respond helpfully, concisely, and warmly. If they ask about government forms, certificates (Income, Caste, Domicile), or accessibility, provide clear actionable guidance.
+                Keep responses concise (2-4 sentences max) unless detail is specifically requested.
+                """
+                model = self.text_client or self.client
+                response = model.generate_content(system_instruction)
+                reply = ""
+                if hasattr(response, "text") and response.text:
+                    reply = response.text.strip()
+                elif response.candidates and response.candidates[0].content.parts:
+                    reply = response.candidates[0].content.parts[0].text.strip()
+                
+                # Clean up any potential markdown json fences
+                reply = re.sub(r'^```(?:json)?\s*', '', reply).rstrip('`').strip()
+                if not reply:
+                    raise ValueError("Empty reply from Gemini")
+                return {
+                    "response": reply,
+                    "mode": "faq",
+                    "spoken_response": reply
+                }
+            except Exception as e:
+                print(f"[ALLY AI] Gemini Chat Error: {e}")
+
+        # Fallback response
+        is_kn = language == "kn-IN"
+        fallback = (
+            "ನಮಸ್ಕಾರ! ನಾನು ಅಲೈ (ALLY) ಎಐ ಸಹಾಯಕ. ನೀವು ಗೂಗಲ್ ಫಾರ್ಮ್‌ಗಳು, ಸರ್ಕಾರಿ ಯೋಜನೆಗಳು ಅಥವಾ ವೆಬ್‌ಸೈಟ್ ಸಹಾಯದ ಬಗ್ಗೆ ಪ್ರಶ್ನೆಗಳನ್ನು ಕೇಳಬಹುದು."
+            if is_kn else
+            "Hello! I am ALLY, your AI Accessibility Companion. Feel free to ask me anything about filling forms, navigating portals, or checking entitlements."
+        )
+        return {
+            "response": fallback,
+            "mode": "faq",
+            "spoken_response": fallback
+        }
+
 ai_service = AIService()
+

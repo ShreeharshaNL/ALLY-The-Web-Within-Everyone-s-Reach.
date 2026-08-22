@@ -1,17 +1,129 @@
 /**
- * ALLY Universal DOM Analyzer
+ * ALLY Universal DOM Analyzer & Portal Reader
  * Brand: ALLY — The Web, Within Everyone's Reach.
  *
- * Universal DOM parser supporting:
+ * Comprehensive Features:
  * 1. Standard HTML5 forms & e-Governance portals.
  * 2. Google Forms (Material Design dynamic components, [role="listitem"], .M7eMe, custom radios/checkboxes).
- * 3. Modern React/Vue/Angular dynamic single-page applications.
- * 4. Anti-bypass security barrier detection (CAPTCHA, OTP).
+ * 3. Page Structure Outline & PDF Document detection.
+ * 4. Multi-term Bureaucracy Jargon & Acronym Explainer with English and Kannada definitions.
+ * 5. Page Usability & Accessibility Scoring (0-100 grade).
+ * 6. Cross-Language Search & Pulse Highlighter.
+ * 7. Anti-bypass security barrier detection (CAPTCHA, OTP).
  */
 
 import { AnalyzedElement, PageAnalysisResult, PageHeading, SecurityAlert, ElementType, SelectOption } from '@relay/shared-types';
 
 let elementCounter = 0;
+
+export interface PageDocumentLink {
+  text: string;
+  url: string;
+  isPdf: boolean;
+}
+
+export interface JargonDefinition {
+  term: string;
+  meaningEn: string;
+  meaningKn: string;
+  category: string;
+}
+
+export interface UsabilityScore {
+  overall: number;
+  readability: number;
+  navigation: number;
+  formQuality: number;
+  accessibility: number;
+  summary: string;
+}
+
+export const COMMON_GOV_JARGON: JargonDefinition[] = [
+  {
+    term: 'PAN (Permanent Account Number)',
+    meaningEn: '10-character alphanumeric identity card issued by the Income Tax Department required for financial transactions.',
+    meaningKn: 'ಆದಾಯ ತೆರಿಗೆ ಇಲಾಖೆಯು ನೀಡುವ 10 ಅಕ್ಷರಗಳ ಶಾಶ್ವತ ಖಾತೆ ಸಂಖ್ಯೆ ಕಾರ್ಡ್.',
+    category: 'Tax & Identity'
+  },
+  {
+    term: 'GSTIN (GST Identification Number)',
+    meaningEn: '15-digit state-wise registration number for GST businesses and traders.',
+    meaningKn: 'ವ್ಯಾಪಾರಿಗಳು ಮತ್ತು ವ್ಯಾಪಾರ ಸಂಸ್ಥೆಗಳಿಗೆ ನೀಡಲಾಗುವ 15 ಅಂಕಿಗಳ ಜಿಎಸ್‌ಟಿ ನೋಂದಣಿ ಸಂಖ್ಯೆ.',
+    category: 'Tax & Commerce'
+  },
+  {
+    term: 'Aadhaar / UID (Unique Identification)',
+    meaningEn: '12-digit biometric identity number issued by UIDAI confirming Indian residency.',
+    meaningKn: 'ಯುಐಡಿಎಐ ನೀಡುವ 12 ಅಂಕಿಗಳ ಬಯೋಮೆಟ್ರಿಕ್ ಆಧಾರ್ ಗುರುತಿನ ಸಂಖ್ಯೆ.',
+    category: 'Citizen Identity'
+  },
+  {
+    term: 'ITR (Income Tax Return)',
+    meaningEn: 'Annual statutory statement filed to report income, tax deductions, and tax refunds to the government.',
+    meaningKn: 'ಆದಾಯ ಮತ್ತು ತೆರಿಗೆ ವಿವರಗಳನ್ನು ಸರ್ಕಾರಕ್ಕೆ ಸಲ್ಲಿಸುವ ವಾರ್ಷಿಕ ಐಟಿಆರ್ ನಮೂನೆ.',
+    category: 'Tax & Revenue'
+  },
+  {
+    term: 'TDS (Tax Deducted at Source)',
+    meaningEn: 'Tax deducted upfront by employers, banks, or clients before paying your salary or interest.',
+    meaningKn: 'ಸಂಬಳ ಅಥವಾ ಆದಾಯ ಪಾವತಿಸುವ ಮೊದಲೇ ಕಡಿತಗೊಳಿಸಲಾಗುವ ಮುಂಗಡ ತೆರಿಗೆ.',
+    category: 'Tax & Revenue'
+  },
+  {
+    term: '26AS / Form 16',
+    meaningEn: 'Consolidated tax credit statement reflecting all tax deductions and high-value transactions against your PAN.',
+    meaningKn: 'ನಿಮ್ಮ ಪ್ಯಾನ್ ಸಂಖ್ಯೆಯ ಮೇಲೆ ಕಡಿತಗೊಳಿಸಲಾದ ಎಲ್ಲಾ ತೆರಿಗೆ ವಿವರಗಳ ವಾರ್ಷಿಕ ಸ್ಟೇಟ್‌ಮೆಂಟ್.',
+    category: 'Tax & Revenue'
+  },
+  {
+    term: 'Domicile / Residence Certificate',
+    meaningEn: 'Official revenue document certifying that you have lived in the state for the mandatory period.',
+    meaningKn: 'ನೀವು ನಿರ್ದಿಷ್ಟ ವರ್ಷಗಳಿಂದ ಈ ರಾಜ್ಯದಲ್ಲಿ ನೆಲೆಸಿದ್ದೀರಿ ಎಂದು ದೃಢಪಡಿಸುವ ವಾಸಸ್ಥಳ ಪ್ರಮಾಣಪತ್ರ.',
+    category: 'Citizen Identity'
+  },
+  {
+    term: 'Tahasildar / Revenue Inspector',
+    meaningEn: 'The chief sub-district administrative revenue officer issuing caste, income, and land certificates.',
+    meaningKn: 'ಜಾತಿ, ಆದಾಯ ಮತ್ತು ಭೂದಾಖಲೆಗಳ ಪ್ರಮಾಣಪತ್ರಗಳನ್ನು ವಿತರಿಸುವ ಮುಖ್ಯ ತಾಲ್ಲೂಕು ಕಂದಾಯ ಅಧಿಕಾರಿ.',
+    category: 'Administration'
+  },
+  {
+    term: 'EWS (Economically Weaker Section)',
+    meaningEn: '10% quota entitlement for citizens whose gross annual family income is below ₹8 Lakhs.',
+    meaningKn: 'ಕುಟುಂಬದ ವಾರ್ಷಿಕ ಆದಾಯವು ₹8 ಲಕ್ಷಕ್ಕಿಂತ ಕಡಿಮೆ ಇರುವ ಸಾಮಾನ್ಯ ವರ್ಗದವರಿಗೆ ನೀಡಲಾಗುವ ಮೀಸಲಾತಿ.',
+    category: 'Welfare'
+  },
+  {
+    term: 'PMJAY (Ayushman Bharat)',
+    meaningEn: 'National health insurance providing up to ₹5 Lakhs free medical cover per family per year.',
+    meaningKn: 'ಕುಟುಂಬಕ್ಕೆ ವಾರ್ಷಿಕ ₹5 ಲಕ್ಷದವರೆಗೆ ಉಚಿತ ಆಸ್ಪತ್ರೆ ಚಿಕಿತ್ಸೆ ನೀಡುವ ಆಯುಷ್ಮಾನ್ ಭಾರತ್ ಆರೋಗ್ಯ ಯೋಜನೆ.',
+    category: 'Healthcare'
+  },
+  {
+    term: 'MGNREGA / NREGA',
+    meaningEn: 'Guarantees 100 days of wage employment per year to every rural household for unskilled manual work.',
+    meaningKn: 'ಗ್ರಾಮೀಣ ಕುಟುಂಬಗಳಿಗೆ ವರ್ಷಕ್ಕೆ 100 ದಿನಗಳ ಖಾತರಿ ಕೂಲಿ ಕೆಲಸ ಒದಗಿಸುವ ಉದ್ಯೋಗ ಖಾತರಿ ಯೋಜನೆ.',
+    category: 'Employment'
+  },
+  {
+    term: 'PMJDY (Jan Dhan Yojana)',
+    meaningEn: 'National financial inclusion program offering zero-balance savings bank accounts with RuPay debit card.',
+    meaningKn: 'ಶೂನ್ಯ ಬ್ಯಾಲೆನ್ಸ್ ಉಳಿತಾಯ ಖಾತೆ ಮತ್ತು ರುಪೇ ಕಾರ್ಡ್ ನೀಡುವ ಪ್ರಧಾನ ಮಂತ್ರಿ ಜನ್ ಧನ್ ಯೋಜನೆ.',
+    category: 'Banking'
+  },
+  {
+    term: 'DigiLocker',
+    meaningEn: 'Government cloud platform providing authentic digital copies of driving licence, marks cards, and vehicle RC.',
+    meaningKn: 'ಚಾಲನಾ ಪರವಾನಗಿ, ಅಂಕಪಟ್ಟಿ ಮತ್ತು ಆಧಾರ್ ಡಿಜಿಟಲ್ ಪ್ರತಿಗಳನ್ನು ಸುರಕ್ಷಿತವಾಗಿಡಲು ಸರ್ಕಾರದ ಡಿಜಿಟಲ್ ಲಾಕರ್.',
+    category: 'Digital Services'
+  },
+  {
+    term: 'Affidavit / Self-Declaration',
+    meaningEn: 'A formal sworn declaration stating that all information provided in your application is true and correct.',
+    meaningKn: 'ಅರ್ಜಿಯಲ್ಲಿ ನೀಡಲಾದ ಎಲ್ಲಾ ಮಾಹಿತಿಯೂ ಸತ್ಯವಾಗಿದೆ ಎಂದು ದೃಢಪಡಿಸುವ ಕಾನೂನುಬದ್ಧ ಸ್ವಯಂ ಘೋಷಣೆ.',
+    category: 'Legal'
+  }
+];
 
 export class DOMAnalyzer {
   /**
@@ -54,6 +166,151 @@ export class DOMAnalyzer {
       ],
       timestamp: new Date().toISOString()
     };
+  }
+
+  /**
+   * Calculates 0-100 Usability and Accessibility Score for the active page
+   */
+  public static calculateUsabilityScore(): UsabilityScore {
+    let readability = 85;
+    let navigation = 80;
+    let formQuality = 85;
+    let accessibility = 85;
+
+    // 1. Check headings
+    const headings = document.querySelectorAll('h1, h2, h3');
+    if (headings.length === 0) accessibility -= 20;
+
+    // 2. Check form inputs and labels
+    const inputs = document.querySelectorAll('input:not([type="hidden"]), select, textarea');
+    if (inputs.length > 0) {
+      let unlabelled = 0;
+      inputs.forEach((inp) => {
+        const id = inp.id;
+        const hasLabel = (id && document.querySelector(`label[for="${id}"]`)) || inp.closest('label') || inp.getAttribute('aria-label');
+        if (!hasLabel) unlabelled++;
+      });
+      if (unlabelled > 0) {
+        formQuality -= Math.min(30, unlabelled * 5);
+        accessibility -= Math.min(20, unlabelled * 4);
+      }
+    }
+
+    // 3. Check navigation elements
+    const hasNav = document.querySelector('nav, [role="navigation"]');
+    if (!hasNav) navigation -= 20;
+
+    const overall = Math.round((readability + navigation + formQuality + accessibility) / 4);
+    let summary = 'Good structure and accessibility.';
+    if (overall >= 90) summary = 'Excellent digital accessibility and layout standards.';
+    else if (overall < 70) summary = 'Needs improvements in form labelling and semantic landmarks.';
+
+    return {
+      overall: Math.max(20, Math.min(100, overall)),
+      readability,
+      navigation,
+      formQuality,
+      accessibility,
+      summary
+    };
+  }
+
+  /**
+   * Extracts all downloadable PDFs and document links on the page
+   */
+  public static extractDocuments(): PageDocumentLink[] {
+    const links = document.querySelectorAll<HTMLAnchorElement>('a[href]');
+    const docs: PageDocumentLink[] = [];
+
+    links.forEach((a) => {
+      const href = a.href || '';
+      const text = a.textContent?.trim() || 'Document';
+      const isPdf = href.toLowerCase().endsWith('.pdf') || href.toLowerCase().includes('/pdf/') || href.toLowerCase().includes('download=');
+
+      if (isPdf && href.startsWith('http')) {
+        docs.push({
+          text: text.length > 45 ? text.substring(0, 45) + '...' : text,
+          url: href,
+          isPdf: true
+        });
+      }
+    });
+
+    return docs;
+  }
+
+  /**
+   * Detects bureaucratic jargon on the page and provides instant plain language explanations
+   */
+  public static detectPageJargon(): JargonDefinition[] {
+    const pageText = (document.body.innerText || '').toLowerCase();
+    return COMMON_GOV_JARGON.filter((j) => {
+      const terms = j.term.toLowerCase().split(/[\/\(\)]+/);
+      return terms.some(t => t.trim().length > 2 && pageText.includes(t.trim()));
+    });
+  }
+
+  /**
+   * Cross-Language Element Search & Pulse Highlighter
+   */
+  public static searchAndHighlight(query: string): { found: boolean; message: string } {
+    if (!query || query.trim().length === 0) return { found: false, message: 'Empty search query.' };
+    const qLower = query.trim().toLowerCase();
+
+    // 1. Check form inputs and labels first
+    const inputs = Array.from(document.querySelectorAll<HTMLElement>('input, select, textarea, label, [role="radio"], [role="checkbox"], .M7eMe'));
+    for (const el of inputs) {
+      const text = (el.textContent || (el as any).value || el.getAttribute('placeholder') || el.getAttribute('aria-label') || '').toLowerCase();
+      if (text.includes(qLower)) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus();
+        this.pulseHighlight(el);
+        return { found: true, message: `Found field matching "${query}".` };
+      }
+    }
+
+    // 2. Check headings and body text
+    const headings = Array.from(document.querySelectorAll<HTMLElement>('h1, h2, h3, h4, p, span, a'));
+    for (const el of headings) {
+      const text = (el.textContent || '').toLowerCase();
+      if (text.includes(qLower)) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        this.pulseHighlight(el);
+        return { found: true, message: `Found matching section for "${query}".` };
+      }
+    }
+
+    return { found: false, message: `No match found on this page for "${query}".` };
+  }
+
+  /**
+   * Pulses an accessibility highlight ring around any element on the page
+   */
+  public static pulseHighlight(el: HTMLElement) {
+    let highlighter = document.getElementById('ally-search-pulse-ring');
+    if (!highlighter) {
+      highlighter = document.createElement('div');
+      highlighter.id = 'ally-search-pulse-ring';
+      highlighter.style.position = 'absolute';
+      highlighter.style.pointerEvents = 'none';
+      highlighter.style.zIndex = '2147483646';
+      highlighter.style.borderRadius = '12px';
+      highlighter.style.border = '4px solid #10b981';
+      highlighter.style.boxShadow = '0 0 25px #10b981';
+      highlighter.style.transition = 'all 0.25s cubic-bezier(0.16, 1, 0.3, 1)';
+      document.body.appendChild(highlighter);
+    }
+
+    const rect = el.getBoundingClientRect();
+    highlighter.style.top = `${rect.top + window.scrollY - 6}px`;
+    highlighter.style.left = `${rect.left + window.scrollX - 6}px`;
+    highlighter.style.width = `${rect.width + 12}px`;
+    highlighter.style.height = `${rect.height + 12}px`;
+    highlighter.style.display = 'block';
+
+    setTimeout(() => {
+      if (highlighter) highlighter.style.display = 'none';
+    }, 4000);
   }
 
   private static extractHeadings(): PageHeading[] {
@@ -468,7 +725,6 @@ export class DOMAnalyzer {
 
   /**
    * Scans all visible, non-hidden input, select, and textarea elements.
-   * Extracts: id, name, type, label, currentValue, and isFilled.
    */
   public static getLiveFormSchema(): Array<{
     id: string;
@@ -491,7 +747,6 @@ export class DOMAnalyzer {
     }> = [];
 
     inputs.forEach((el) => {
-      // Visibility checks
       const style = window.getComputedStyle(el);
       if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
         return;
@@ -501,7 +756,6 @@ export class DOMAnalyzer {
         return;
       }
 
-      // Ensure dynamic/stable ID mapping
       let id = el.getAttribute('data-relay-id') || el.id;
       if (!id) {
         id = `relay-el-${Math.random().toString(36).substr(2, 9)}`;
@@ -514,7 +768,6 @@ export class DOMAnalyzer {
       if (tagName === 'textarea') type = 'textarea';
       if (tagName === 'select') type = 'select';
 
-      // Resolve accessible label
       let label = '';
       if (el.id) {
         const labelTag = document.querySelector(`label[for="${el.id}"]`);
@@ -528,7 +781,6 @@ export class DOMAnalyzer {
         label = el.getAttribute('placeholder') || el.getAttribute('aria-label') || name || id;
       }
 
-      // Check current value & filled status
       let currentValue: any = '';
       let isFilled = false;
 
@@ -565,7 +817,6 @@ export class DOMAnalyzer {
       callback(DOMAnalyzer.getLiveFormSchema());
     };
 
-    // Capture manual typing and selection changes
     document.addEventListener('input', handleEvent, true);
     document.addEventListener('change', handleEvent, true);
 
@@ -587,4 +838,3 @@ export class DOMAnalyzer {
     };
   }
 }
-

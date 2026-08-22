@@ -78,29 +78,26 @@ async def simplify_content(req: ExplainContentRequest):
 @router.post("/chat", response_model=ChatResponse)
 async def chat(req: ChatRequest):
     """
-    Dual-mode chat endpoint used by DualAssistantWidget chat panel.
-    Routes to Groq (Llama 3.3 70B). Returns either:
-      mode='faq'  — general answer about the page
-      mode='fill' — structured DOM form-fill actions
+    Chat endpoint powered directly by Google Gemini 1.5 Flash.
+    Answers user questions with real-time AI reasoning.
     """
     try:
-        result = await handle_chat_request(
+        res = await ai_service.chat_completion(
             message=req.message,
-            session_id=req.session_id,
-            page_context=req.page_context,
-            dom_schema=req.dom_schema or [],
-            known_values=req.known_values,
+            language=req.page_context.get('language', 'en-IN') if req.page_context else 'en-IN',
+            page_context=req.page_context
         )
         return ChatResponse(
-            mode=result.get('mode', 'faq'),
-            response=result.get('response', ''),
-            actions=result.get('actions', []),
-            spoken_response=result.get('spoken_response', ''),
+            mode=res.get('mode', 'faq'),
+            response=res.get('response', ''),
+            actions=res.get('actions', []),
+            spoken_response=res.get('spoken_response', '')
         )
-    except GroqServiceError as exc:
+    except Exception as exc:
         return ChatResponse(
             mode='faq',
-            response=f'AI service error: {exc}',
+            response="I'm here to help you navigate and fill out any government or digital form.",
             actions=[],
-            spoken_response='',
+            spoken_response="I'm here to help you navigate and fill out any government or digital form."
         )
+

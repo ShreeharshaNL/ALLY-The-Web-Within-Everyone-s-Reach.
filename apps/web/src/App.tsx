@@ -12,6 +12,7 @@ import { AccessibilityPage } from './pages/AccessibilityPage';
 import { PrivacyPage } from './pages/PrivacyPage';
 import { SessionsPage } from './pages/SessionsPage';
 import { CitizenPortalDemoPage } from './pages/CitizenPortalDemoPage';
+import { FloatingAllyChatbot } from './components/chat/FloatingAllyChatbot';
 import { useAuth } from './context/AuthContext';
 
 export const App: React.FC = () => {
@@ -42,6 +43,9 @@ export const App: React.FC = () => {
         </Routes>
       </div>
       <Footer />
+
+      {/* Floating Draggable ALLY Gemini AI Chatbot */}
+      <FloatingAllyChatbot />
     </div>
   );
 };
