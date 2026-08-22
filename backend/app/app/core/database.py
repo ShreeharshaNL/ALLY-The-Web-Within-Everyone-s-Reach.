@@ -68,7 +68,7 @@ async def get_db():
 
 _MEMORY_DB = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
-    "..", "..", "..", "relay_coworker_memory.db"
+    "..", "..", "relay_coworker_memory.db"
 )
 _MEMORY_DB = os.path.normpath(_MEMORY_DB)
 
