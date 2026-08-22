@@ -133,6 +133,7 @@ export const Navbar: React.FC = () => {
             ) : (
               <Link
                 to="/login"
+                state={{ from: location.pathname }}
                 className="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-black transition shadow-lg shadow-emerald-500/20 focus:outline-none focus:ring-2 focus:ring-emerald-400"
               >
                 {isKannada ? 'ಲಾಗಿನ್' : 'Sign In'}

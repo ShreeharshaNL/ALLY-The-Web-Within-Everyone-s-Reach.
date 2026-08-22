@@ -113,34 +113,26 @@ export const ExtensionInstallGuide: React.FC = () => {
           className={`max-w-2xl mx-auto rounded-3xl p-6 text-center shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4 border ${
             isLight
               ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
-              : 'bg-gradient-to-r from-emerald-950/80 to-teal-950/80 border-emerald-800/80 text-white'
+              : 'bg-zinc-900/60 backdrop-blur-xl border border-white/10 text-white'
           }`}
         >
           <div className="text-left space-y-0.5">
-            <h4 className="font-bold text-sm text-emerald-700 dark:text-emerald-300">Universal In-Page Shortcuts</h4>
-            <p className={`text-xs ${isLight ? 'text-emerald-800' : 'text-slate-400'}`}>
+            <h4 className="font-bold text-sm text-emerald-700 dark:text-emerald-400">Universal In-Page Shortcuts</h4>
+            <p className={`text-xs ${isLight ? 'text-emerald-800' : 'text-zinc-400'}`}>
               Trigger ALLY on any open web form or Google Form.
             </p>
           </div>
-          <div className="flex gap-2">
-            <kbd
-              className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold border ${
-                isLight
-                  ? 'bg-white border-emerald-300 text-emerald-900 shadow-sm'
-                  : 'bg-slate-900/90 border-slate-700 text-emerald-400'
-              }`}
-            >
-              Alt + R
-            </kbd>
-            <kbd
-              className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold border ${
-                isLight
-                  ? 'bg-white border-emerald-300 text-emerald-900 shadow-sm'
-                  : 'bg-slate-900/90 border-slate-700 text-emerald-400'
-              }`}
-            >
-              Alt + V
-            </kbd>
+          <div className="flex gap-4 items-center shrink-0">
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <kbd className="px-1.5 py-0.5 bg-zinc-800 border border-zinc-700/50 rounded font-mono text-[11px] text-zinc-350">Alt</kbd>
+              <span className="text-zinc-500 text-[10px]">+</span>
+              <kbd className="px-1.5 py-0.5 bg-zinc-800 border border-zinc-700/50 rounded font-mono text-[11px] text-emerald-450 font-bold">R</kbd>
+            </span>
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <kbd className="px-1.5 py-0.5 bg-zinc-800 border border-zinc-700/50 rounded font-mono text-[11px] text-zinc-355">Alt</kbd>
+              <span className="text-zinc-500 text-[10px]">+</span>
+              <kbd className="px-1.5 py-0.5 bg-zinc-800 border border-zinc-700/50 rounded font-mono text-[11px] text-emerald-450 font-bold">V</kbd>
+            </span>
           </div>
         </div>
       </div>

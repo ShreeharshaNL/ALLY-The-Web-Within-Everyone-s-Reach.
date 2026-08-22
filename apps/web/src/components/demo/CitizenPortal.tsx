@@ -550,8 +550,8 @@ export const CitizenPortal: React.FC = () => {
 
               {/* Submission Controls */}
               <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t border-slate-200">
-                <div className="text-xs text-slate-500">
-                  <span className="font-semibold text-emerald-700">Relay Compatible:</span> Press <kbd className="px-1.5 py-0.5 bg-slate-200 border rounded font-mono text-[11px]">Alt + R</kbd> to autofill with voice.
+                <div className="text-xs text-slate-500 flex items-center gap-1.5 flex-wrap">
+                  <span className="font-semibold text-emerald-700">Relay Compatible:</span> Press <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><kbd className="px-1.5 py-0.5 bg-zinc-800 border border-zinc-700/50 rounded font-mono text-[11px] text-zinc-300">Alt</kbd>+<kbd className="px-1.5 py-0.5 bg-zinc-800 border border-zinc-700/50 rounded font-mono text-[11px] text-emerald-400 font-bold">R</kbd></span> to autofill with voice.
                 </div>
 
                 <div className="flex gap-3 w-full sm:w-auto">
