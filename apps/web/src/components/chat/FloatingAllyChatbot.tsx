@@ -158,7 +158,7 @@ export const FloatingAllyChatbot: React.FC = () => {
               
               {/* Floating Trigger Button */}
               <div className="relative flex items-center gap-2.5 px-4 py-3.5 rounded-full bg-zinc-950 border border-emerald-500/50 shadow-2xl text-white">
-                <div className="w-8 h-8 rounded-full overflow-hidden bg-white p-0.5 shadow-md shrink-0 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-full overflow-hidden bg-emerald-500/10 shadow-md shrink-0 flex items-center justify-center border border-emerald-500/40 p-1">
                   <img src="/image.png" alt="ALLY" className="w-full h-full object-contain" />
                 </div>
                 <div className="hidden sm:flex flex-col text-left">
@@ -196,7 +196,7 @@ export const FloatingAllyChatbot: React.FC = () => {
               }`}
             >
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl overflow-hidden bg-white p-0.5 shadow-md shrink-0 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-full overflow-hidden bg-emerald-500/10 shadow-md shrink-0 flex items-center justify-center border border-emerald-500/40 p-1">
                   <img src="/image.png" alt="ALLY" className="w-full h-full object-contain" />
                 </div>
                 <div>

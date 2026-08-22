@@ -420,5 +420,72 @@ Return ONLY valid JSON (no markdown):
             "spoken_response": fallback
         }
 
+    async def voice_form_fill(
+        self,
+        transcript: str,
+        dom_fields: List[Dict[str, Any]],
+        language: str = "en-IN"
+    ) -> Dict[str, Any]:
+        """
+        Dynamically extracts and maps form field values from a citizen's spoken voice command.
+        Understands natural English, Hindi, and Kannada, matching spoken facts to active form fields.
+        """
+        if self.client:
+            try:
+                system_prompt = f"""
+                You are ALLY AI, an intelligent Voice Form Assistant.
+                A citizen spoke: "{transcript}"
+                Detected speech language: {language}
+
+                Here are the active fields on the citizen's form / Google Form:
+                {json.dumps(dom_fields, indent=2)}
+
+                Task:
+                1. Identify which fields the citizen provided answers for in their spoken utterance.
+                2. Extract the exact value for each field.
+                   - For dates, format as YYYY-MM-DD (e.g. "15 August 2000" -> "2000-08-15").
+                   - For phone numbers, format as 10-digit number.
+                   - For radio/checkboxes/gender, match the option value (e.g. "Male", "Female", "Option 1").
+                   - For names, clean and capitalize correctly.
+                3. Return a JSON object with:
+                   - "actions": list of {{"targetId": "<field_id>", "value": "<extracted_value>", "field_label": "<label>"}}
+                   - "spoken_confirmation": friendly 1-sentence confirmation of what was filled in {'Kannada' if language == 'kn-IN' else 'English'}.
+
+                Schema:
+                {{
+                  "actions": [
+                    {{
+                      "targetId": "string",
+                      "value": "string",
+                      "field_label": "string"
+                    }}
+                  ],
+                  "spoken_confirmation": "string"
+                }}
+                """
+                response = self.client.generate_content(system_prompt)
+                clean_text = re.sub(r'```(?:json)?\s*', '', response.text).strip().rstrip('`').strip()
+                parsed = json.loads(clean_text)
+                return parsed
+            except Exception as e:
+                print(f"[ALLY AI] Voice Form Fill Error: {e}")
+
+        # Fallback keyword matching
+        actions = []
+        lower_t = transcript.lower()
+        for field in dom_fields:
+            fid = field.get("id")
+            flabel = (field.get("label") or "").lower()
+            if "name" in flabel and ("name is" in lower_t or "ಹೆಸರು" in lower_t):
+                actions.append({"targetId": fid, "value": transcript.split("is")[-1].strip(), "field_label": field.get("label")})
+            elif "email" in flabel and "@" in transcript:
+                actions.append({"targetId": fid, "value": [w for w in transcript.split() if "@" in w][0], "field_label": field.get("label")})
+
+        return {
+            "actions": actions,
+            "spoken_confirmation": f"Processed: {transcript}"
+        }
+
 ai_service = AIService()
+
 

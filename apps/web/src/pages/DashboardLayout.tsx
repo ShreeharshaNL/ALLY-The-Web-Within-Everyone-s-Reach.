@@ -17,7 +17,7 @@ export const DashboardLayout: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-zinc-950 py-10 px-4 sm:px-6 lg:px-8 font-sans text-white relative overflow-hidden">
+    <div className="min-h-screen bg-transparent py-10 px-4 sm:px-6 lg:px-8 font-sans text-white relative overflow-hidden">
       {/* Glow mesh orbs */}
       <div className="absolute top-0 left-1/4 w-[500px] h-[500px] bg-emerald-500/10 rounded-full blur-[120px] pointer-events-none animate-pulse-glow" style={{ animationDuration: '6s' }} />
       <div className="absolute bottom-10 right-1/4 w-[500px] h-[500px] bg-cyan-500/10 rounded-full blur-[120px] pointer-events-none animate-pulse-glow" style={{ animationDuration: '8s' }} />

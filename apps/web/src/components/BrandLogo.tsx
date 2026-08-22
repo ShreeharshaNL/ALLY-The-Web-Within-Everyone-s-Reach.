@@ -7,16 +7,20 @@ export const BrandLogo: React.FC<{ size?: number; className?: string; showTaglin
 }) => {
   return (
     <div className={`flex items-center gap-3 ${className}`}>
-      {/* Precision Geometric Vector Mark */}
-      <img
-        src="/image.png"
-        alt="ALLY Logo"
+      {/* Clean Transparent Brand Logo Badge */}
+      <div
         style={{ width: size, height: size }}
-        className="rounded-xl object-contain shadow-md bg-white p-0.5 shrink-0"
-        onError={(e) => {
-          e.currentTarget.style.display = 'none';
-        }}
-      />
+        className="rounded-full overflow-hidden shadow-md bg-emerald-500/10 backdrop-blur-md shrink-0 flex items-center justify-center border border-emerald-500/40 p-1"
+      >
+        <img
+          src="/image.png"
+          alt="ALLY Logo"
+          className="w-full h-full object-contain filter drop-shadow-sm"
+          onError={(e) => {
+            e.currentTarget.style.display = 'none';
+          }}
+        />
+      </div>
 
       <div>
         <span className="text-lg font-black tracking-tight text-white block leading-tight font-sans">ALLY</span>

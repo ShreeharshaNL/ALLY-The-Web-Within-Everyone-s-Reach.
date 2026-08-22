@@ -1,7 +1,8 @@
 import React from 'react';
 import { Hero } from '../components/landing/Hero';
 import { ExtensionInstallGuide } from '../components/landing/ExtensionInstallGuide';
-import { Mic, Globe, Shield } from 'lucide-react';
+import { Mic, Globe, Shield, Sparkles, Camera, CheckCircle2, ArrowRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useAccessibility } from '../context/AccessibilityContext';
 
 export const LandingPage: React.FC = () => {
@@ -11,11 +12,11 @@ export const LandingPage: React.FC = () => {
 
   return (
     <div
-      className={`font-sans selection:bg-emerald-500 selection:text-black transition-colors ${
-        isLight ? 'bg-slate-50 text-slate-900' : 'bg-[#030712] text-white'
+      className={`font-sans selection:bg-emerald-500 selection:text-black transition-colors bg-transparent ${
+        isLight ? 'text-slate-900' : 'text-white'
       }`}
     >
-      {/* 1. Minimalist Hero Section with Dark Mesh / Light Grid Texture & Interactive Voice Console */}
+      {/* 1. Hero Section with Big Radiant ALLY Logo in the Center Backdrop */}
       <Hero />
 
       {/* 2. Streamlined 3-Pillar Minimalist Bento Grid */}
@@ -46,7 +47,7 @@ export const LandingPage: React.FC = () => {
             </p>
           </div>
 
-          {/* Card 2: Universal Google Forms */}
+          {/* Card 2: Universal Google Forms & Snap OCR */}
           <div
             className={`rounded-3xl p-7 border transition space-y-4 ${
               isLight
@@ -55,15 +56,15 @@ export const LandingPage: React.FC = () => {
             }`}
           >
             <div className="w-12 h-12 rounded-2xl bg-teal-500/10 border border-teal-500/20 text-teal-500 flex items-center justify-center">
-              <Globe className="w-6 h-6" />
+              <Camera className="w-6 h-6" />
             </div>
             <h3 className="text-lg font-bold">
-              {isKannada ? 'ಗೂಗಲ್ ಫಾರ್ಮ್‌ಗಳು ಮತ್ತು ಪೋರ್ಟಲ್‌ಗಳು' : 'Universal Compatibility'}
+              {isKannada ? 'ದಾಖಲೆ ಸ್ನ್ಯಾಪ್ ಮತ್ತು ಗೂಗಲ್ ಫಾರ್ಮ್‌ಗಳು' : 'Snap OCR & Universal Forms'}
             </h3>
             <p className={`text-xs sm:text-sm leading-relaxed ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
               {isKannada
-                ? 'ಗೂಗಲ್ ಫಾರ್ಮ್‌ಗಳು ಮತ್ತು ಸಾರ್ವಜನಿಕ ವೆಬ್‌ಸೈಟ್‌ಗಳಲ್ಲಿ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಕಾರ್ಯನಿರ್ವಹಿಸುತ್ತದೆ.'
-                : 'Works seamlessly across Google Forms, quizzes, and public citizen service portals.'}
+                ? 'ಆಧಾರ್ ಮತ್ತು ಅಂಕಪಟ್ಟಿಗಳನ್ನು ಸ್ಕ್ಯಾನ್ ಮಾಡಿ ಗೂಗಲ್ ಫಾರ್ಮ್‌ಗಳನ್ನು ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಭರ್ತಿ ಮಾಡಿ.'
+                : 'Snap Aadhaar, Ration Card, or Marksheets to auto-fill Google Forms and portals instantly.'}
             </p>
           </div>
 

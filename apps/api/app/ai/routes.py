@@ -101,3 +101,19 @@ async def chat(req: ChatRequest):
             spoken_response="I'm here to help you navigate and fill out any government or digital form."
         )
 
+
+@router.post("/voice-form-fill")
+async def voice_form_fill(payload: Dict[str, Any]):
+    """
+    Voice Form Auto-Fill endpoint for Google Forms & Citizen Portals.
+    Maps citizen speech (English/Kannada) to active DOM input fields using Gemini.
+    """
+    transcript = payload.get("speech_transcript", "")
+    dom_fields = payload.get("dom_fields", [])
+    language = payload.get("language", "en-IN")
+    
+    result = await ai_service.voice_form_fill(transcript, dom_fields, language)
+    return result
+
+
+

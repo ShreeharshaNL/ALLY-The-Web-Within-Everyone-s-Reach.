@@ -21,6 +21,7 @@ from app.analysis.routes import router as analysis_router
 from app.ai.routes import router as ai_router
 from app.tasks.routes import router as tasks_router
 from app.speech.routes import router as speech_router
+from app.ocr.routes import router as ocr_router
 from app.ws.voice_agent import router as voice_agent_router
 
 @asynccontextmanager
@@ -58,6 +59,7 @@ app.include_router(analysis_router, prefix="/api/v1")
 app.include_router(ai_router, prefix="/api/v1")
 app.include_router(tasks_router, prefix="/api/v1")
 app.include_router(speech_router, prefix="/api/v1")
+app.include_router(ocr_router, prefix="/api/v1")
 # Voice agent WebSocket — new canonical path (/ws/agent) + legacy shim (/ws/voice-agent)
 app.include_router(voice_agent_router)
 

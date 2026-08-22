@@ -1,20 +1,24 @@
 {
   "manifest_version": 3,
-  "name": "ALLY — The Web, Within Everyone's Reach",
-  "version": "1.0.0",
-  "description": "Voice-first accessibility companion and intelligent navigator for Indian digital services.",
+  "name": "ALLY — Universal Portal Reader & AI Form Assistant",
+  "version": "2.1.0",
+  "description": "Universal AI Accessibility Companion, Voice Form Auto-Fill for Google Forms & Citizen Portals, and Document Snap-to-Form OCR.",
   "permissions": [
     "activeTab",
     "storage",
-    "scripting"
+    "scripting",
+    "tabs",
+    "sidePanel",
+    "notifications"
   ],
   "host_permissions": [
-    "http://*/*",
-    "https://*/*"
+    "<all_urls>"
   ],
   "action": {
-    "default_popup": "src/popup/popup.html",
-    "default_title": "ALLY Accessibility Assistant (Alt+R)"
+    "default_title": "Open ALLY Side Panel"
+  },
+  "side_panel": {
+    "default_path": "src/sidepanel/sidepanel.html"
   },
   "options_page": "src/options/options.html",
   "background": {
@@ -23,7 +27,7 @@
   },
   "content_scripts": [
     {
-      "matches": ["http://*/*", "https://*/*"],
+      "matches": ["<all_urls>"],
       "js": ["content.js"],
       "run_at": "document_idle"
     }
@@ -34,7 +38,7 @@
         "default": "Alt+R",
         "mac": "Alt+R"
       },
-      "description": "Activate ALLY Voice Accessibility Assistant"
+      "description": "Activate ALLY Assistant"
     },
     "toggle-voice": {
       "suggested_key": {
