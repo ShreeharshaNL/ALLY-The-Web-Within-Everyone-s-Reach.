@@ -16,10 +16,13 @@ export const LandingPage: React.FC = () => {
         isLight ? 'text-slate-900' : 'text-white'
       }`}
     >
-      {/* 1. Hero Section with Big Radiant ALLY Logo in the Center Backdrop */}
+      {/* 1. Hero Section */}
       <Hero />
 
-      {/* 2. Streamlined 3-Pillar Minimalist Bento Grid */}
+      {/* 2. Prominent Chrome Extension Download & Installation Guide */}
+      <ExtensionInstallGuide />
+
+      {/* 3. Streamlined 3-Pillar Minimalist Bento Grid */}
       <section
         className={`py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t ${
           isLight ? 'border-slate-200' : 'border-slate-800/80'
@@ -90,9 +93,6 @@ export const LandingPage: React.FC = () => {
           </div>
         </div>
       </section>
-
-      {/* 3. Clean Chrome Extension Installation Hub */}
-      <ExtensionInstallGuide />
     </div>
   );
 };
