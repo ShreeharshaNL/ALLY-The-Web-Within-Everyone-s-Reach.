@@ -20,6 +20,34 @@ function getAuthHeaders(): HeadersInit {
 
 export const api = {
   auth: {
+    register: async (email: string, password: string, fullName?: string) => {
+      const res = await fetch(`${API_BASE}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, full_name: fullName })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: 'Registration failed' }));
+        throw new Error(err.detail || 'Registration failed');
+      }
+      const data = await res.json();
+      localStorage.setItem('relay_token', data.access_token);
+      return data;
+    },
+    login: async (email: string, password: string) => {
+      const res = await fetch(`${API_BASE}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: 'Login failed' }));
+        throw new Error(err.detail || 'Login failed');
+      }
+      const data = await res.json();
+      localStorage.setItem('relay_token', data.access_token);
+      return data;
+    },
     getGoogleOAuthUrl: async (redirectUri?: string): Promise<{ url: string; redirect_uri: string }> => {
       const query = redirectUri ? `?redirect_uri=${encodeURIComponent(redirectUri)}` : '';
       const res = await fetch(`${API_BASE}/auth/google/url${query}`);

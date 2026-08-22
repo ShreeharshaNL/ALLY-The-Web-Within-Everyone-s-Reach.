@@ -236,6 +236,8 @@ export class DOMAnalyzer {
           tagName: 'input',
           label: groupLabel,
           value: groupRadios.find(r => r.checked)?.value || undefined,
+          currentValue: groupRadios.find(r => r.checked)?.value ?? null,
+          isEmpty: !groupRadios.some(r => r.checked),
           required: groupRadios.some(r => r.required),
           disabled: groupRadios.every(r => r.disabled),
           readOnly: false,
@@ -275,10 +277,16 @@ export class DOMAnalyzer {
       }
 
       let value: string | boolean | undefined;
+      let currentValue: string | boolean | null = null;
+      let isEmpty = true;
+
       if (type === 'checkbox') {
         value = (el as HTMLInputElement).checked || el.getAttribute('aria-checked') === 'true';
       } else if ('value' in el) {
-        value = (el as HTMLInputElement).value;
+        const rawVal = (el as HTMLInputElement).value;
+        value = rawVal;
+        currentValue = rawVal || null;
+        isEmpty = rawVal.trim().length === 0;
       }
 
       const rect = el.getBoundingClientRect();
@@ -292,6 +300,8 @@ export class DOMAnalyzer {
         label: label || placeholder || el.getAttribute('name') || `Field ${elementCounter}`,
         placeholder,
         value,
+        currentValue,
+        isEmpty,
         required: isRequired,
         disabled: isDisabled,
         readOnly: isReadOnly,
@@ -455,4 +465,126 @@ export class DOMAnalyzer {
     }
     return 'Digital Citizen Service Application';
   }
+
+  /**
+   * Scans all visible, non-hidden input, select, and textarea elements.
+   * Extracts: id, name, type, label, currentValue, and isFilled.
+   */
+  public static getLiveFormSchema(): Array<{
+    id: string;
+    name?: string;
+    type: string;
+    label: string;
+    currentValue: any;
+    isFilled: boolean;
+  }> {
+    const inputs = document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+      'input:not([type="hidden"]), select, textarea'
+    );
+    const schema: Array<{
+      id: string;
+      name?: string;
+      type: string;
+      label: string;
+      currentValue: any;
+      isFilled: boolean;
+    }> = [];
+
+    inputs.forEach((el) => {
+      // Visibility checks
+      const style = window.getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) {
+        return;
+      }
+
+      // Ensure dynamic/stable ID mapping
+      let id = el.getAttribute('data-relay-id') || el.id;
+      if (!id) {
+        id = `relay-el-${Math.random().toString(36).substr(2, 9)}`;
+        el.setAttribute('data-relay-id', id);
+      }
+
+      const name = el.getAttribute('name') || undefined;
+      const tagName = el.tagName.toLowerCase();
+      let type = el.getAttribute('type') || 'text';
+      if (tagName === 'textarea') type = 'textarea';
+      if (tagName === 'select') type = 'select';
+
+      // Resolve accessible label
+      let label = '';
+      if (el.id) {
+        const labelTag = document.querySelector(`label[for="${el.id}"]`);
+        if (labelTag) label = labelTag.textContent?.trim() || '';
+      }
+      if (!label) {
+        const parentLabel = el.closest('label');
+        if (parentLabel) label = parentLabel.textContent?.trim() || '';
+      }
+      if (!label) {
+        label = el.getAttribute('placeholder') || el.getAttribute('aria-label') || name || id;
+      }
+
+      // Check current value & filled status
+      let currentValue: any = '';
+      let isFilled = false;
+
+      if (type === 'checkbox') {
+        currentValue = (el as HTMLInputElement).checked;
+        isFilled = currentValue === true;
+      } else if (type === 'radio') {
+        currentValue = (el as HTMLInputElement).checked ? el.value : '';
+        isFilled = (el as HTMLInputElement).checked;
+      } else {
+        currentValue = el.value || '';
+        isFilled = currentValue.trim().length > 0;
+      }
+
+      schema.push({
+        id,
+        name,
+        type,
+        label,
+        currentValue,
+        isFilled
+      });
+    });
+
+    return schema;
+  }
+
+  /**
+   * Attaches a MutationObserver and input event listeners to capture user typing in real-time,
+   * syncing state changes back to the backend.
+   */
+  public static observeDOMChanges(callback: (schema: any[]) => void): () => void {
+    const handleEvent = () => {
+      callback(DOMAnalyzer.getLiveFormSchema());
+    };
+
+    // Capture manual typing and selection changes
+    document.addEventListener('input', handleEvent, true);
+    document.addEventListener('change', handleEvent, true);
+
+    const observer = new MutationObserver(() => {
+      handleEvent();
+    });
+
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['value', 'checked', 'selected', 'disabled']
+    });
+
+    return () => {
+      document.removeEventListener('input', handleEvent, true);
+      document.removeEventListener('change', handleEvent, true);
+      observer.disconnect();
+    };
+  }
 }
+

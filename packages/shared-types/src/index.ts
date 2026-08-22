@@ -46,6 +46,8 @@ export interface AnalyzedElement {
   nearbyText?: string;             // Surrounding contextual text/instructions
   validationError?: string;        // Any visible inline validation error
   isSecuritySensitive?: boolean;   // Captcha, OTP, password, or payment related
+  currentValue?: string | boolean | null; // For screen-aware live state capture
+  isEmpty?: boolean;               // Is this field currently empty?
   boundingRect?: {
     top: number;
     left: number;

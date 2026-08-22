@@ -3,6 +3,15 @@ from pydantic import BaseModel, Field
 from datetime import datetime
 
 # --- Auth Schemas ---
+class UserRegisterRequest(BaseModel):
+    email: str
+    password: str
+    full_name: Optional[str] = None
+
+class UserLoginRequest(BaseModel):
+    email: str
+    password: str
+
 class GoogleAuthRequest(BaseModel):
     credential: Optional[str] = None # Google ID token or credential
     email: Optional[str] = None

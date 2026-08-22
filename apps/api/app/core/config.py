@@ -1,6 +1,20 @@
 import os
 from typing import List
 from pydantic_settings import BaseSettings
+from dotenv import load_dotenv
+
+# Walk upwards to dynamically locate and load the correct .env configuration
+def load_env_file():
+    current_dir = os.path.dirname(os.path.abspath(__file__))
+    while current_dir != os.path.dirname(current_dir):
+        env_path = os.path.join(current_dir, ".env")
+        if os.path.exists(env_path):
+            load_dotenv(env_path, override=True)
+            return env_path
+        current_dir = os.path.dirname(current_dir)
+    return None
+
+load_env_file()
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Relay API"
@@ -19,6 +33,11 @@ class Settings(BaseSettings):
     # AI - Google Gemini
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
     GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-1.5-flash")
+    
+    # AI & Speech Services
+    DEEPGRAM_API_KEY: str = os.getenv("DEEPGRAM_API_KEY", "")
+    GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
+    GROQ_MODEL: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
     
     # Google OAuth 2.0
     GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "")

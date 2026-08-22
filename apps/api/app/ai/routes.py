@@ -1,3 +1,5 @@
+from typing import Optional, List, Dict, Any
+from pydantic import BaseModel
 from fastapi import APIRouter
 from app.schemas.schemas import (
     UnderstandIntentRequest, UnderstandIntentResponse,
@@ -6,6 +8,22 @@ from app.schemas.schemas import (
     ExtractFieldsRequest, ExtractFieldsResponse
 )
 from app.ai.gemini_service import ai_service
+from app.ai.groq_service import handle_chat_request, GroqServiceError
+
+
+class ChatRequest(BaseModel):
+    message: str
+    session_id: Optional[str] = None
+    page_context: Optional[Dict[str, Any]] = None
+    dom_schema: Optional[List[Dict[str, Any]]] = None
+    known_values: Optional[Dict[str, Any]] = None
+
+
+class ChatResponse(BaseModel):
+    mode: str           # 'faq' | 'fill'
+    response: str
+    actions: List[Dict[str, Any]] = []
+    spoken_response: str = ''
 
 router = APIRouter(prefix="/ai", tags=["AI & Intent Understanding"])
 
@@ -54,4 +72,35 @@ async def simplify_content(req: ExplainContentRequest):
     """
     Simplifies difficult webpage sections for low-literacy or cognitive accessibility.
     """
-    return await ai_service.explain_content(req.content, req.context, req.language)
+    return await ai_service.simplify_content(req.content, req.context, req.language)
+
+
+@router.post("/chat", response_model=ChatResponse)
+async def chat(req: ChatRequest):
+    """
+    Dual-mode chat endpoint used by DualAssistantWidget chat panel.
+    Routes to Groq (Llama 3.3 70B). Returns either:
+      mode='faq'  — general answer about the page
+      mode='fill' — structured DOM form-fill actions
+    """
+    try:
+        result = await handle_chat_request(
+            message=req.message,
+            session_id=req.session_id,
+            page_context=req.page_context,
+            dom_schema=req.dom_schema or [],
+            known_values=req.known_values,
+        )
+        return ChatResponse(
+            mode=result.get('mode', 'faq'),
+            response=result.get('response', ''),
+            actions=result.get('actions', []),
+            spoken_response=result.get('spoken_response', ''),
+        )
+    except GroqServiceError as exc:
+        return ChatResponse(
+            mode='faq',
+            response=f'AI service error: {exc}',
+            actions=[],
+            spoken_response='',
+        )

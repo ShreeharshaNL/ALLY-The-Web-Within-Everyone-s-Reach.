@@ -88,7 +88,7 @@ class AIService:
                 }}
                 """
                 response = self.client.generate_content(prompt)
-                clean_text = re.sub(r'```(?:json)?', '', response.text).strip()
+                clean_text = re.sub(r'```(?:json)?\s*', '', response.text).strip().rstrip('```').strip()
                 parsed = json.loads(clean_text)
                 return UnderstandIntentResponse(**parsed)
             except Exception as e:
@@ -229,6 +229,7 @@ class AIService:
 
         import uuid
         from datetime import datetime, timezone
+
         task_plan = TaskPlanSchema(
             taskId=f"task-{str(uuid.uuid4())[:8]}",
             goal=goal or "Webpage Assistance Task",
@@ -246,6 +247,84 @@ class AIService:
             speechAnnouncement=f"I have prepared a {len(steps)}-step guidance plan. Let's begin.",
             speechAnnouncementKannada=f"ನಾನು {len(steps)} ಹಂತಗಳ ಯೋಜನೆಯನ್ನು ಸಿದ್ಧಪಡಿಸಿದ್ದೇನೆ. ಬನ್ನಿ ಆರಂಭಿಸೋಣ."
         )
+
+    async def smart_form_turn(
+        self,
+        transcript: str,
+        form_state: List[Dict[str, Any]],
+        language: str = "en-IN"
+    ) -> Dict[str, Any]:
+        """
+        Conversational turn handler for Smart Friend mode.
+
+        Given:
+          - transcript: what the user just said (may contain multiple field values in one breath)
+          - form_state: live DOM snapshot [{id, label, currentValue, isEmpty, type, options}]
+
+        Returns:
+          - actions: [{type: 'FILL', targetId, value}]
+          - spokenResponse: acknowledge filled fields + ask ONE follow-up for next empty required field
+        """
+        empty_required = [f for f in form_state if f.get('isEmpty', True) and f.get('required', False)]
+
+        if self.client:
+            try:
+                form_state_summary = json.dumps([
+                    {
+                        "id": f.get("id"),
+                        "label": f.get("label"),
+                        "type": f.get("type"),
+                        "isEmpty": f.get("isEmpty", True),
+                        "currentValue": f.get("currentValue"),
+                        "required": f.get("required", False),
+                        "options": [o.get("text") for o in (f.get("options") or [])[:6]]
+                    }
+                    for f in form_state
+                ], ensure_ascii=False)
+
+                prompt = f"""
+You are ALLY, a Smart Friend voice assistant for Indian government digital forms.
+You are mid-conversation helping a user fill a form.
+
+CURRENT FORM STATE (live DOM values):
+{form_state_summary}
+
+USER JUST SAID (may contain answers for multiple fields in one breath):
+"{transcript}"
+
+INSTRUCTIONS:
+1. Extract ALL entities from the transcript that match form fields, even if the user mentioned several things in one sentence (e.g. "my name is Rahul and I'm from Mysuru" → fill Name AND District).
+2. NEVER ask for a field that has isEmpty=false — it is already filled.
+3. After filling, choose exactly ONE next empty required field and ask a short, natural conversational question for it.
+4. Be warm and human: acknowledge what was filled before asking the next question.
+5. If the user's transcript contains NO extractable field values, just ask for the next empty required field.
+
+Return ONLY valid JSON (no markdown):
+{{
+  "actions": [
+    {{"type": "FILL", "targetId": "<relay-element-id>", "value": "<extracted value>"}}
+  ],
+  "spokenResponse": "<warm acknowledgement + ONE follow-up question in {'Kannada' if language == 'kn-IN' else 'English'}>"
+}}
+"""
+                response = self.client.generate_content(prompt)
+                clean = re.sub(r'```(?:json)?\s*', '', response.text).strip().rstrip('```').strip()
+                return json.loads(clean)
+            except Exception as e:
+                print(f"[ALLY AI] smart_form_turn LLM error: {e}")
+
+        # Rule-based fallback: just ask the next empty required field
+        if empty_required:
+            nxt = empty_required[0]
+            label = nxt.get('label', 'next field')
+            return {
+                "actions": [],
+                "spokenResponse": f"What is your {label}?" if language != 'kn-IN' else f"ದಯವಿಟ್ಟು ನಿಮ್ಮ {label} ತಿಳಿಸಿ."
+            }
+        return {
+            "actions": [],
+            "spokenResponse": "All fields look filled. Ready to submit?" if language != 'kn-IN' else "ಎಲ್ಲಾ ಕ್ಷೇತ್ರಗಳು ಭರ್ತಿಯಾಗಿವೆ. ಸಲ್ಲಿಸಲು ಸಿದ್ಧರೇ?"
+        }
 
     async def explain_content(self, content: str, context: Optional[str] = None, language: str = "en-IN") -> ExplainContentResponse:
         """

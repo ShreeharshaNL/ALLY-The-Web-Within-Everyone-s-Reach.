@@ -12,7 +12,7 @@
 export class SpeechEngine {
   private static recognition: any = null;
   private static isListening: boolean = false;
-  private static isSpeaking: boolean = false;
+  public static isSpeaking: boolean = false;
   private static activeLanguage: 'en-IN' | 'kn-IN' | 'hi-IN' = 'en-IN';
   private static speechRate: number = 0.92;
   private static speechPitch: number = 1.0;
@@ -98,7 +98,7 @@ export class SpeechEngine {
           this.stopListening();
           onResult(finalUtterance, true);
         }
-      }, 1400);
+      }, 900);
     };
 
     this.recognition.onerror = (event: any) => {

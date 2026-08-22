@@ -5,6 +5,7 @@ import { useAccessibility } from '../../context/AccessibilityContext';
 import { api } from '../../services/api';
 import { User, Shield, Mic, CheckCircle2, Chrome, ArrowRight, Clock, FileText, Globe } from 'lucide-react';
 import { TaskSessionLog } from '@relay/shared-types';
+import { motion } from 'framer-motion';
 
 export const DashboardOverview: React.FC = () => {
   const { user, profile } = useAuth();
@@ -16,139 +17,196 @@ export const DashboardOverview: React.FC = () => {
     api.tasks.list().then(setSessions).catch(() => {});
   }, []);
 
+  const containerVariants = {
+    hidden: { opacity: 0 },
+    show: {
+      opacity: 1,
+      transition: {
+        staggerChildren: 0.08
+      }
+    }
+  };
+
+  const itemVariants = {
+    hidden: { opacity: 0, y: 12 },
+    show: { opacity: 1, y: 0, transition: { type: 'spring' as const, stiffness: 300, damping: 24 } }
+  };
+
   return (
-    <div className="space-y-8">
+    <motion.div 
+      variants={containerVariants}
+      initial="hidden"
+      animate="show"
+      className="space-y-8"
+    >
       {/* Welcome Banner */}
-      <div className="bg-gradient-to-r from-emerald-800 to-teal-800 rounded-3xl p-8 text-white shadow-lg relative overflow-hidden">
+      <motion.div 
+        variants={itemVariants}
+        className="bg-gradient-to-r from-emerald-950 via-teal-900 to-emerald-900 rounded-2xl p-8 text-white shadow-xl relative overflow-hidden border border-emerald-500/20"
+      >
+        {/* Glow ambient accent */}
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(16,185,129,0.15),transparent_45%)]" />
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-emerald-200 text-xs font-semibold">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-semibold">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               <span>Relay Assistant Ready</span>
             </div>
-            <h1 className="text-3xl font-extrabold tracking-tight">
+            <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-white via-zinc-100 to-zinc-300 bg-clip-text text-transparent">
               {isKannada ? `ನಮಸ್ಕಾರ, ${user?.full_name || 'ಬಳಕೆದಾರರೇ'}!` : `Welcome back, ${user?.full_name || 'User'}!`}
             </h1>
-            <p className="text-emerald-100 text-sm max-w-xl">
+            <p className="text-zinc-300 text-sm max-w-xl">
               {isKannada
                 ? 'ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ಮತ್ತು ಪ್ರವೇಶಸಾಧ್ಯತಾ ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ಇಲ್ಲಿ ನಿರ್ವಹಿಸಿ. ನಿಮ್ಮ ಡೇಟಾವನ್ನು ಸಂಪೂರ್ಣ ರಕ್ಷಣೆಯೊಂದಿಗೆ ಉಳಿಸಲಾಗಿದೆ.'
                 : 'Your accessibility profile is ready. Saved fields can be automatically filled on supported portals with your explicit confirmation.'}
             </p>
           </div>
 
-          <div className="flex gap-3">
+          <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} className="flex gap-3">
             <Link
               to="/demo"
-              className="px-5 py-3 rounded-2xl bg-white text-emerald-900 font-bold text-xs shadow-md hover:bg-emerald-50 transition flex items-center gap-2"
+              className="px-5 py-3 rounded-xl bg-emerald-500 text-black font-bold text-xs shadow-lg shadow-emerald-500/15 hover:bg-emerald-400 transition flex items-center gap-2"
             >
               <span>{isKannada ? 'ಡೆಮೊ ಪೋರ್ಟಲ್ ತೆರೆಯಿರಿ' : 'Launch Citizen Demo'}</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
-          </div>
+          </motion.div>
         </div>
-      </div>
+      </motion.div>
 
       {/* Quick Stats & Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <motion.div variants={itemVariants} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         {/* Card 1: Active Language */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex items-center justify-between">
+        <motion.div 
+          whileHover={{ scale: 1.02, borderColor: 'rgba(255,255,255,0.15)' }} 
+          whileTap={{ scale: 0.98 }}
+          className="bg-zinc-900/60 backdrop-blur-xl rounded-2xl p-6 border border-white/10 shadow-xl flex items-center justify-between transition-colors duration-300"
+        >
           <div>
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block mb-1">
+            <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1">
               Active Language
             </span>
-            <strong className="text-lg font-bold text-slate-900">
+            <strong className="text-base font-bold text-zinc-100">
               {isKannada ? 'ಕನ್ನಡ (Kannada)' : 'English (India)'}
             </strong>
           </div>
-          <button
+          <motion.button
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
             onClick={toggleLanguage}
-            className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center hover:bg-indigo-100 transition"
+            className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center transition"
             title="Switch Language"
           >
             <Globe className="w-5 h-5" />
-          </button>
-        </div>
+          </motion.button>
+        </motion.div>
 
         {/* Card 2: Voice Rate */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex items-center justify-between">
+        <motion.div 
+          whileHover={{ scale: 1.02, borderColor: 'rgba(255,255,255,0.15)' }} 
+          whileTap={{ scale: 0.98 }}
+          className="bg-zinc-900/60 backdrop-blur-xl rounded-2xl p-6 border border-white/10 shadow-xl flex items-center justify-between transition-colors duration-300"
+        >
           <div>
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block mb-1">
+            <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1">
               Speech Speed
             </span>
-            <strong className="text-lg font-bold text-slate-900">{preferences.voiceSpeed}x</strong>
+            <strong className="text-base font-bold text-zinc-100">{preferences.voiceSpeed}x</strong>
           </div>
-          <Link
-            to="/accessibility"
-            className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center hover:bg-emerald-100 transition"
-          >
-            <Mic className="w-5 h-5" />
-          </Link>
-        </div>
+          <motion.div whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}>
+            <Link
+              to="/accessibility"
+              className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center transition"
+            >
+              <Mic className="w-5 h-5" />
+            </Link>
+          </motion.div>
+        </motion.div>
 
         {/* Card 3: Profile Status */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex items-center justify-between">
+        <motion.div 
+          whileHover={{ scale: 1.02, borderColor: 'rgba(255,255,255,0.15)' }} 
+          whileTap={{ scale: 0.98 }}
+          className="bg-zinc-900/60 backdrop-blur-xl rounded-2xl p-6 border border-white/10 shadow-xl flex items-center justify-between transition-colors duration-300"
+        >
           <div>
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block mb-1">
+            <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1">
               Saved Profile
             </span>
-            <strong className="text-lg font-bold text-emerald-700">
+            <strong className="text-base font-bold text-emerald-400">
               {profile?.fullName ? '8 Fields Ready' : 'Needs Setup'}
             </strong>
           </div>
-          <Link
-            to="/profile"
-            className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center hover:bg-amber-100 transition"
-          >
-            <User className="w-5 h-5" />
-          </Link>
-        </div>
+          <motion.div whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}>
+            <Link
+              to="/profile"
+              className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center transition"
+            >
+              <User className="w-5 h-5" />
+            </Link>
+          </motion.div>
+        </motion.div>
 
         {/* Card 4: Privacy & Anti-Bypass */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex items-center justify-between">
+        <motion.div 
+          whileHover={{ scale: 1.02, borderColor: 'rgba(255,255,255,0.15)' }} 
+          whileTap={{ scale: 0.98 }}
+          className="bg-zinc-900/60 backdrop-blur-xl rounded-2xl p-6 border border-white/10 shadow-xl flex items-center justify-between transition-colors duration-300"
+        >
           <div>
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block mb-1">
+            <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1">
               Privacy Guard
             </span>
-            <strong className="text-lg font-bold text-slate-900">Active & Masked</strong>
+            <strong className="text-base font-bold text-zinc-100">Active & Masked</strong>
           </div>
-          <Link
-            to="/privacy"
-            className="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center hover:bg-teal-100 transition"
-          >
-            <Shield className="w-5 h-5" />
-          </Link>
-        </div>
-      </div>
+          <motion.div whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}>
+            <Link
+              to="/privacy"
+              className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center transition"
+            >
+              <Shield className="w-5 h-5" />
+            </Link>
+          </motion.div>
+        </motion.div>
+      </motion.div>
 
       {/* Extension Installation Status & Shortcut Banner */}
-      <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex flex-col md:flex-row items-center justify-between gap-6">
+      <motion.div 
+        variants={itemVariants}
+        className="bg-zinc-900/60 backdrop-blur-xl rounded-2xl p-6 border border-white/10 shadow-xl flex flex-col md:flex-row items-center justify-between gap-6"
+      >
         <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+          <div className="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
             <Chrome className="w-6 h-6" />
           </div>
           <div>
-            <h3 className="font-bold text-base text-slate-900">Chrome Extension Companion</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Load <code className="bg-slate-100 px-1 py-0.5 rounded text-emerald-800 font-mono">apps/extension/dist</code> into Chrome to enable in-page speech on any government portal.
+            <h3 className="font-bold text-base text-zinc-100">Chrome Extension Companion</h3>
+            <p className="text-xs text-zinc-400 mt-1">
+              Load <span className="font-mono text-xs px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 border border-zinc-700/50">apps/extension/dist</span> into Chrome to enable in-page speech on any government portal.
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <kbd className="px-3 py-1.5 bg-slate-100 border border-slate-300 rounded-xl font-mono text-xs font-bold shadow-sm">
-            Alt + R
-          </kbd>
-          <span className="text-xs text-slate-500">to activate in-page</span>
+        <div className="flex items-center gap-3 shrink-0">
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <kbd className="px-1.5 py-0.5 bg-zinc-800 border border-zinc-700/50 rounded font-mono text-[11px] text-zinc-300">Alt</kbd>
+            <span className="text-zinc-500 text-[10px]">+</span>
+            <kbd className="px-1.5 py-0.5 bg-zinc-800 border border-zinc-700/50 rounded font-mono text-[11px] text-emerald-400 font-bold">R</kbd>
+          </span>
+          <span className="text-xs text-zinc-400">to activate in-page</span>
         </div>
-      </div>
+      </motion.div>
 
       {/* Recent Assisted Sessions */}
-      <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
-        <div className="flex items-center justify-between border-b pb-3">
+      <motion.div 
+        variants={itemVariants}
+        className="bg-zinc-900/60 backdrop-blur-xl rounded-2xl p-6 border border-white/10 shadow-xl space-y-4"
+      >
+        <div className="flex items-center justify-between border-b border-zinc-800/80 pb-3">
           <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-emerald-700" />
-            <h3 className="font-bold text-base text-slate-900">Recent Assisted Sessions</h3>
+            <Clock className="w-4 h-4 text-emerald-400" />
+            <h3 className="font-bold text-base text-zinc-100">Recent Assisted Sessions</h3>
           </div>
-          <Link to="/sessions" className="text-xs font-bold text-emerald-700 hover:text-emerald-800">
+          <Link to="/sessions" className="text-xs font-bold text-emerald-400 hover:text-emerald-300 transition-colors">
             View All Logs →
           </Link>
         </div>
@@ -158,17 +216,17 @@ export const DashboardOverview: React.FC = () => {
             {sessions.slice(0, 4).map((s: any) => (
               <div
                 key={s.id}
-                className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs"
+                className="flex items-center justify-between p-3.5 rounded-xl bg-zinc-950/40 border border-zinc-800/80 text-xs"
               >
                 <div>
-                  <strong className="font-bold text-slate-900">{s.goal}</strong>
-                  <div className="text-slate-500 text-[11px] mt-0.5">{s.url}</div>
+                  <strong className="font-bold text-zinc-100">{s.goal}</strong>
+                  <div className="text-zinc-400 text-[10px] font-mono mt-0.5">{s.url}</div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-medium">
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-medium">
                     {s.status}
                   </span>
-                  <span className="text-slate-400 text-[11px]">
+                  <span className="text-zinc-500 text-[10px]">
                     {new Date(s.created_at || s.createdAt || Date.now()).toLocaleDateString()}
                   </span>
                 </div>
@@ -176,11 +234,11 @@ export const DashboardOverview: React.FC = () => {
             ))}
           </div>
         ) : (
-          <div className="text-center py-8 text-slate-400 text-xs">
-            No previous sessions recorded. Open the <Link to="/demo" className="text-emerald-700 font-bold underline">Citizen Demo Portal</Link> to start your first assisted task.
+          <div className="text-center py-8 text-zinc-500 text-xs">
+            No previous sessions recorded. Open the <Link to="/demo" className="text-emerald-400 font-bold underline hover:text-emerald-300 transition-colors">Citizen Demo Portal</Link> to start your first assisted task.
           </div>
         )}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 };
